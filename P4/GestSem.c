@@ -67,7 +67,7 @@ void GS_EstablecerTipoTmp(dtipo tipo) {
 
 // Punto 5
 void GS_FinBloque(void) {
-    TS_Imprimir();
+    // TS_Imprimir(); // Desactivado: en la entrega final solo se muestran errores
     TS_VaciarEntradas();
 }
 
