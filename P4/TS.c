@@ -106,7 +106,8 @@ int TS_BuscarSubprograma(char *nombre) {
     return -1;
 }
 
-void TS_InsertaVariable(char *nombre, dtipo tipo, unsigned int tipoEstr) {
+void TS_InsertaVariable(char *nombre, dtipo tipo, unsigned int tipoEstr,
+                        unsigned int tamDim1, unsigned int tamDim2) {
     if (TS_ExisteEnBloqueActual(nombre)) {
         printf("[Línea %2d] *** Error semántico: identificador '%s' ya declarado en el mismo bloque.\n",
                yylineno, nombre);
@@ -118,6 +119,8 @@ void TS_InsertaVariable(char *nombre, dtipo tipo, unsigned int tipoEstr) {
     ent.nombre = (nombre != NULL) ? strdup(nombre) : NULL;
     ent.tipoDato = tipo;
     ent.tipoEstr = tipoEstr;
+    ent.tamDim1 = tamDim1;
+    ent.tamDim2 = tamDim2;
     ent.nParam = 0;
 
     TS_InsertaEntrada(ent);
@@ -129,6 +132,8 @@ void TS_InsertaMarca(void) {
     ent.nombre = NULL;
     ent.tipoDato = NO_ASIGNADO;
     ent.tipoEstr = 0;
+    ent.tamDim1 = 0;
+    ent.tamDim2 = 0;
     ent.nParam = 0;
 
     TS_InsertaEntrada(ent);
@@ -146,13 +151,16 @@ void TS_InsertaSubprograma(char *nombre, dtipo tipoRetorno) {
     ent.nombre = (nombre != NULL) ? strdup(nombre) : NULL;
     ent.tipoDato = tipoRetorno;
     ent.tipoEstr = 0;
+    ent.tamDim1 = 0;
+    ent.tamDim2 = 0;
     ent.nParam = 0;
 
     actualSubprog = TOPE;
     TS_InsertaEntrada(ent);
 }
 
-void TS_InsertaParamFormal(char *nombre, dtipo tipo, unsigned int tipoEstr) {
+void TS_InsertaParamFormal(char *nombre, dtipo tipo, unsigned int tipoEstr,
+                           unsigned int tamDim1, unsigned int tamDim2) {
     if (nombre != NULL) {
         for (int i = (int)TOPE - 1; i > (int)actualSubprog; i--) {
             if (TS[i].entrada != PARAMETRO_FORMAL) {
@@ -171,6 +179,8 @@ void TS_InsertaParamFormal(char *nombre, dtipo tipo, unsigned int tipoEstr) {
     ent.nombre = (nombre != NULL) ? strdup(nombre) : NULL;
     ent.tipoDato = tipo;
     ent.tipoEstr = tipoEstr;
+    ent.tamDim1 = tamDim1;
+    ent.tamDim2 = tamDim2;
     ent.nParam = 0;
 
     TS_InsertaEntrada(ent);
@@ -217,7 +227,8 @@ void TS_MostrarEntrada(int pos) {
     TS_MostrarTipoEntrada(TS[pos].entrada);
     printf(" | %-15s | ", (TS[pos].nombre != NULL) ? TS[pos].nombre : "-");
     TS_MostrarTipoDato(TS[pos].tipoDato);
-    printf(" | Estr: %u | nParam: %u\n", TS[pos].tipoEstr, TS[pos].nParam);
+    printf(" | Estr: %u [%ux%u] | nParam: %u\n",
+           TS[pos].tipoEstr, TS[pos].tamDim1, TS[pos].tamDim2, TS[pos].nParam);
 }
 
 void TS_Imprimir(void) {

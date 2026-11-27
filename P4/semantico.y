@@ -1,32 +1,27 @@
+%code requires {
+    #include "GestSem.h"
+}
+
 %{
 // *****************************************************************************
 // ***
-// *** Fichero : sintactico.y
-// *** Funcion : Especificación sintáctica BISON del lenguaje BABAD 
+// *** Fichero : semantico.y
+// *** Funcion : Especificación sintáctico-semántica BISON del lenguaje BABAD
 // ***
 // *****************************************************************************
 
 #include <stdio.h>
 #include <stdlib.h>
 
-extern int yylex(void);
-extern int yylineno;
-extern void yyerror(const char *s);
+int yylex(void);
+void yyerror(const char *s);
 %}
 
 /* Genera mensajes de error sintáctico detallados */
 %define parse.error verbose
 
-/* Estructura para yylval */
-%union {
-    int entero;
-    double real;
-    char caracter;
-    char *cadena;
-}
-
 /* ========================================================================== */
-/* DECLARACIÓN DE TOKENS                                                     */
+/* DECLARACIÓN DE TOKENS                                                      */
 /* ========================================================================== */
 
 /* Palabras reservadas */
@@ -37,13 +32,13 @@ extern void yyerror(const char *s);
 %token LEER ESCRIBIR DEVOLVER
 
 /* Tipos de datos y constantes */
-%token <entero> TIPO_DATO
-%token <entero> CTE_BOOLEANA
-%token <entero> CTE_ENTERA
-%token <real> CTE_REAL
-%token <caracter> CTE_CARACTER
-%token <cadena> CTE_CADENA
-%token <cadena> IDENT
+%token TIPO_DATO
+%token CTE_BOOLEANA
+%token CTE_ENTERA
+%token CTE_REAL
+%token CTE_CARACTER
+%token CTE_CADENA
+%token IDENT
 
 /* Asignación y signos de puntuación */
 %token OP_ASSIGN
@@ -81,10 +76,13 @@ Programa
 
 Cabecera_programa
     : TIPO_DATO PRINCIPAL PAR_IZQ PAR_DER
+      { GS_InicioPrograma(GS_ConvertirTipo($1.atrib)); }
     ;
 
 bloque
-    : LLAVE_IZQ Declar_de_variables_locales Declar_de_subprogs Sentencias LLAVE_DER
+    : LLAVE_IZQ { GS_InicioBloque(); }
+      Declar_de_variables_locales Declar_de_subprogs Sentencias
+      LLAVE_DER { GS_FinBloque(); }
     ;
 
 Declar_de_subprogs
@@ -94,6 +92,7 @@ Declar_de_subprogs
 
 Declar_subprog
     : Cabecera_subprog bloque
+      { GS_FinSubprograma(); }
     ;
 
 /* ==================================================================== */
@@ -111,23 +110,29 @@ Variables_locales
     ;
 
 Cuerpo_declar_variables
-    : Tipo_dato Lista_identificadores PUNTO_COMA
+    : Tipo_dato { GS_EstablecerTipoTmp($1.tipo); } Lista_identificadores PUNTO_COMA
     | error
     ;
 
 Tipo_dato
     : TIPO_DATO
+      { $$ = GS_CrearAtributo(GS_ConvertirTipo($1.atrib), 0, 0, 0); }
     ;
 
 Lista_identificadores
     : Lista_identificadores COMA Variable_declar
+      { GS_DeclararVariable($3.cadena, $3.tipoEstr, $3.tamDim1, $3.tamDim2); }
     | Variable_declar
+      { GS_DeclararVariable($1.cadena, $1.tipoEstr, $1.tamDim1, $1.tamDim2); }
     ;
 
 Variable_declar
     : IDENT
+      { $$ = GS_CrearAtributo(NO_ASIGNADO, 0, 0, 0); $$.cadena = $1.cadena; }
     | IDENT CORCH_IZQ CTE_ENTERA CORCH_DER
+      { $$ = GS_CrearAtributo(NO_ASIGNADO, 1, (unsigned int)$3.atrib, 0); $$.cadena = $1.cadena; }
     | IDENT CORCH_IZQ CTE_ENTERA CORCH_DER CORCH_IZQ CTE_ENTERA CORCH_DER
+      { $$ = GS_CrearAtributo(NO_ASIGNADO, 2, (unsigned int)$3.atrib, (unsigned int)$6.atrib); $$.cadena = $1.cadena; }
     ;
 
 /* ==================================================================== */
@@ -135,8 +140,14 @@ Variable_declar
 /* ==================================================================== */
 
 Cabecera_subprog
-    : Tipo_dato IDENT PAR_IZQ Lista_parametros PAR_DER
-    | Tipo_dato IDENT PAR_IZQ PAR_DER
+    : Tipo_dato IDENT PAR_IZQ { GS_InicioSubprograma($2.cadena, $1.tipo); }
+      Lista_parametros_opt PAR_DER
+      { GS_FinCabeceraSubprograma(); }
+    ;
+
+Lista_parametros_opt
+    : Lista_parametros
+    | /* lambda */
     ;
 
 Lista_parametros
@@ -146,6 +157,7 @@ Lista_parametros
 
 Parametro
     : Tipo_dato Variable_declar
+      { GS_DeclararParametro($2.cadena, $1.tipo, $2.tipoEstr, $2.tamDim1, $2.tamDim2); }
     | error
     ;
 
@@ -174,19 +186,24 @@ Sentencia
 
 sentencia_asignacion
     : Variable_usar OP_ASSIGN expresion PUNTO_COMA
+      { GS_ComprobarAsignacion($1, $3); }
     ;
 
 sentencia_incdec
     : OP_UNARIO Variable_usar PUNTO_COMA
+      { GS_ComprobarOpUnario($1.atrib, $2); }
     ;
 
 sentencia_si
     : SI PAR_IZQ expresion PAR_DER Sentencia %prec ENTONCES
+      { GS_ComprobarCondicion($3); }
     | SI PAR_IZQ expresion PAR_DER Sentencia SINO Sentencia
+      { GS_ComprobarCondicion($3); }
     ;
 
 sentencia_mientras
     : MIENTRAS PAR_IZQ expresion PAR_DER Sentencia
+      { GS_ComprobarCondicion($3); }
     ;
 
 sentencia_entrada
@@ -199,10 +216,12 @@ sentencia_salida
 
 sentencia_devolver
     : DEVOLVER expresion PUNTO_COMA
+      { GS_ComprobarDevolver($2); }
     ;
 
 sentencia_hacer_hasta
     : HACER bloque HASTA PAR_IZQ expresion PAR_DER PUNTO_COMA
+      { GS_ComprobarCondicion($5); }
     ;
 
 lista_variables
@@ -226,35 +245,60 @@ elem_salida
 
 expresion
     : PAR_IZQ expresion PAR_DER
+      { $$ = $2; }
     | OP_UNARIO expresion
+      { $$ = GS_ComprobarOpUnario($1.atrib, $2); }
     | OP_SUMRES expresion %prec OP_UNARIO
+      { $$ = GS_ComprobarSignoUnario($2); }
     | expresion OP_OR expresion
+      { $$ = GS_ComprobarOpLogico($1, $3); }
     | expresion OP_XOR expresion
+      { $$ = GS_ComprobarOpLogico($1, $3); }
     | expresion OP_AND expresion
+      { $$ = GS_ComprobarOpLogico($1, $3); }
     | expresion OP_IGUAL expresion
+      { $$ = GS_ComprobarOpIgualdad($1, $3); }
     | expresion OP_REL expresion
+      { $$ = GS_ComprobarOpRelacional($1, $3); }
     | expresion OP_SUMRES expresion
+      { $$ = GS_ComprobarOpAritmetico(0, $1, $3); }
     | expresion OP_MULTDIV expresion
+      { $$ = GS_ComprobarOpAritmetico($2.atrib, $1, $3); }
     | Variable_usar
+      { $$ = $1; }
     | constante
+      { $$ = $1; }
     | llamada_funcion
+      { $$ = $1; }
     | error
+      { $$ = GS_CrearAtributo(DESCONOCIDO, 0, 0, 0); }
     ;
 
 Variable_usar
     : IDENT
+      { $$ = GS_ObtenerVariable($1.cadena); }
     | IDENT CORCH_IZQ expresion CORCH_DER
+      { $$ = GS_AccesoArray1D($1.cadena, $3); }
     | IDENT CORCH_IZQ expresion CORCH_DER CORCH_IZQ expresion CORCH_DER
+      { $$ = GS_AccesoArray2D($1.cadena, $3, $6); }
     ;
 
 llamada_funcion
-    : IDENT PAR_IZQ lista_expresiones PAR_DER
-    | IDENT PAR_IZQ PAR_DER
+    : IDENT PAR_IZQ { GS_InicioLlamada($1.cadena); }
+      lista_argumentos_opt PAR_DER
+      { $$ = GS_FinLlamada(); }
     ;
 
-lista_expresiones
-    : lista_expresiones COMA expresion
+lista_argumentos_opt
+    : lista_argumentos
+    | /* lambda */
+    ;
+
+lista_argumentos
+    : lista_argumentos COMA expresion
+      { GS_ComprobarSiguienteArg($3); }
     | expresion
+      { GS_ComprobarSiguienteArg($1); }
     ;
 
 /* ==================================================================== */
@@ -263,25 +307,43 @@ lista_expresiones
 
 constante
     : CTE_ENTERA
+      { $$ = GS_CrearAtributo(ENTERO, 0, 0, 0); }
     | CTE_REAL
+      { $$ = GS_CrearAtributo(FLOTANTE, 0, 0, 0); }
     | CTE_BOOLEANA
+      { $$ = GS_CrearAtributo(BOOLEANO, 0, 0, 0); }
     | CTE_CARACTER
+      { $$ = GS_CrearAtributo(CARACTER, 0, 0, 0); }
     | constante_array
+      { $$ = $1; }
     ;
 
 constante_array
     : LLAVE_IZQ fila_array LLAVE_DER
+      { $$ = $2; }
     | LLAVE_IZQ lista_filas LLAVE_DER
+      { $$ = $2; }
     ;
 
 fila_array
     : lista_expresiones
+      { $$ = $1; }
+    ;
+
+lista_expresiones
+    : lista_expresiones COMA expresion
+      { $$ = GS_AnadirElemFilaArray($1, $3); }
+    | expresion
+      { $$ = GS_IniciarFilaArray($1); }
     ;
 
 lista_filas
     : fila_array PUNTO_COMA fila_array
+      { $$ = GS_CombinarFilasArray($1, $3, 1); }
     | lista_filas PUNTO_COMA fila_array
+      { $$ = GS_CombinarFilasArray($1, $3, 0); }
     ;
 
 %%
 
+#include "lex.yy.c"

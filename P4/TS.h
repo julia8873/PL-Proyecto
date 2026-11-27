@@ -26,7 +26,9 @@ typedef struct {
     tipoEntrada entrada ;    // Tipo de entrada en la TS (marca, variable, ...).
     char *nombre ;           // Nombre en caso de variable o subprograma.
     dtipo tipoDato ;         // Tipo en caso de variable o subprograma.
-    unsigned int tipoEstr ;  // Indicativo si la entrada es de tipo estructurado o no.
+    unsigned int tipoEstr ;  // Indicativo si la entrada es de tipo estructurado (0=escalar, 1=1D, 2=2D).
+    unsigned int tamDim1 ;   // Tamaño de la dimensión 1 (si es array/matriz).
+    unsigned int tamDim2 ;   // Tamaño de la dimensión 2 (si es matriz 2D).
     unsigned int nParam ;    // Número de parámetros, si es subprograma.
 } entradaTS ;
 
@@ -57,9 +59,12 @@ extern entradaTS TS[MAX_TS] ;
 // no terminales de la gramática.
 
 typedef struct {
-    int atrib ;      // Atributo del símbolo (en su caso).
-    char *cadena ;   // Nombre del lexema.
-    dtipo tipo ;     // Tipo de elemento.
+    int atrib ;              // Atributo del símbolo (en su caso).
+    char *cadena ;           // Nombre del lexema.
+    dtipo tipo ;             // Tipo de elemento.
+    unsigned int tipoEstr ;  // 0=escalar, 1=array 1D, 2=matriz 2D.
+    unsigned int tamDim1 ;   // Tamaño dimensión 1.
+    unsigned int tamDim2 ;   // Tamaño dimensión 2.
 } atributos ;
 
 //------------------------------------------------
@@ -76,10 +81,12 @@ void TS_EliminaEntrada(void);
 void TS_VaciarEntradas(void);
 int TS_BuscarVariable(char *nombre);
 int TS_BuscarSubprograma(char *nombre);
-void TS_InsertaVariable(char *nombre, dtipo tipo, unsigned int tipoEstr);
+void TS_InsertaVariable(char *nombre, dtipo tipo, unsigned int tipoEstr,
+                        unsigned int tamDim1, unsigned int tamDim2);
 void TS_InsertaMarca(void);
 void TS_InsertaSubprograma(char *nombre, dtipo tipoRetorno);
-void TS_InsertaParamFormal(char *nombre, dtipo tipo, unsigned int tipoEstr);
+void TS_InsertaParamFormal(char *nombre, dtipo tipo, unsigned int tipoEstr,
+                           unsigned int tamDim1, unsigned int tamDim2);
 void TS_ActualizaNParam(unsigned int posSubprog, unsigned int numParam);
 
 // Funciones de apoyo / depuración de la TS

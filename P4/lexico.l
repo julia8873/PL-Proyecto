@@ -2,18 +2,20 @@
 // *****************************************************************************
 // ***
 // *** Fichero : lexico.l
-// *** Funcion : Especificación LEX del lenguaje (Práctica 3)
+// *** Funcion : Especificación LEX del lenguaje (Práctica 4)
 // ***
 // *****************************************************************************
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "sintactico.tab.h"
+#include "semantico.tab.h"
 %}
 
 %option noyywrap
 %option yylineno
+%option nounput
+%option noinput
 
 LETRA       [a-zA-Z]
 DIGITO      [0-9]
@@ -21,19 +23,19 @@ LETRA_NUM   [a-zA-Z0-9_]
 
 %%
 
-[ \t\n]+                   ;
+[ \t\r\n]+                 ;
 "//".*                     ; /* Comentario de una línea */
 "/*"([^*]|\*+[^*/])*\*+"/" ; /* Comentario multilínea */
 
     /* TIPOS DE DATOS */
-"entero"            { yylval.entero = 0; return TIPO_DATO; }
-"real"              { yylval.entero = 1; return TIPO_DATO; }
-"caracter"          { yylval.entero = 2; return TIPO_DATO; }
-"booleano"          { yylval.entero = 3; return TIPO_DATO; }
+"entero"            { yylval.atrib = 0; yylval.tipo = ENTERO; return TIPO_DATO; }
+"real"              { yylval.atrib = 1; yylval.tipo = FLOTANTE; return TIPO_DATO; }
+"caracter"          { yylval.atrib = 2; yylval.tipo = CARACTER; return TIPO_DATO; }
+"booleano"          { yylval.atrib = 3; yylval.tipo = BOOLEANO; return TIPO_DATO; }
 
     /* CONSTANTES BOOLEANAS */
-"falso"             { yylval.entero = 0; return CTE_BOOLEANA; }
-"verdadero"         { yylval.entero = 1; return CTE_BOOLEANA; }
+"falso"             { yylval.atrib = 0; yylval.tipo = BOOLEANO; return CTE_BOOLEANA; }
+"verdadero"         { yylval.atrib = 1; yylval.tipo = BOOLEANO; return CTE_BOOLEANA; }
 
     /* PALABRAS RESERVADAS */
 "principal"         { return PRINCIPAL; }
@@ -52,34 +54,34 @@ LETRA_NUM   [a-zA-Z0-9_]
 {LETRA}{LETRA_NUM}* { yylval.cadena = strdup(yytext); return IDENT; }
 
     /* CONSTANTES COMPLEJAS Y CADENAS */
-{DIGITO}+           { yylval.entero = atoi(yytext); return CTE_ENTERA; }
-{DIGITO}+\.{DIGITO}+ { yylval.real = atof(yytext); return CTE_REAL; }
-'[^']'              { yylval.caracter = yytext[1]; return CTE_CARACTER; }
+{DIGITO}+           { yylval.atrib = atoi(yytext); yylval.tipo = ENTERO; return CTE_ENTERA; }
+{DIGITO}+\.{DIGITO}+ { yylval.cadena = strdup(yytext); yylval.tipo = FLOTANTE; return CTE_REAL; }
+'[^']'              { yylval.atrib = (int)yytext[1]; yylval.tipo = CARACTER; return CTE_CARACTER; }
 \"[^\"]*\"          { yylval.cadena = strdup(yytext); return CTE_CADENA; }
 
     /* OPERADORES MULTIPLICATIVOS Y MATRICIALES (** antes que *) */
-"**"                { yylval.entero = 2; return OP_MULTDIV; }
-"*"                 { yylval.entero = 0; return OP_MULTDIV; }
-"/"                 { yylval.entero = 1; return OP_MULTDIV; }
+"**"                { yylval.atrib = 2; return OP_MULTDIV; }
+"*"                 { yylval.atrib = 0; return OP_MULTDIV; }
+"/"                 { yylval.atrib = 1; return OP_MULTDIV; }
 
     /* OPERADORES ADITIVOS */
-"+"                 { yylval.entero = 0; return OP_SUMRES; }
-"-"                 { yylval.entero = 1; return OP_SUMRES; }
+"+"                 { yylval.atrib = 0; return OP_SUMRES; }
+"-"                 { yylval.atrib = 1; return OP_SUMRES; }
 
     /* OPERADORES RELACIONALES (<= y >= antes que < y >) */
-"<="                { yylval.entero = 2; return OP_REL; }
-">="                { yylval.entero = 3; return OP_REL; }
-"<"                 { yylval.entero = 0; return OP_REL; }
-">"                 { yylval.entero = 1; return OP_REL; }
+"<="                { yylval.atrib = 2; return OP_REL; }
+">="                { yylval.atrib = 3; return OP_REL; }
+"<"                 { yylval.atrib = 0; return OP_REL; }
+">"                 { yylval.atrib = 1; return OP_REL; }
 
     /* OPERADORES DE IGUALDAD */
-"=="                { yylval.entero = 0; return OP_IGUAL; }
-"!="                { yylval.entero = 1; return OP_IGUAL; }
+"=="                { yylval.atrib = 0; return OP_IGUAL; }
+"!="                { yylval.atrib = 1; return OP_IGUAL; }
 
     /* OPERADORES UNARIOS */
-"++"                { yylval.entero = 0; return OP_UNARIO; }
-"--"                { yylval.entero = 1; return OP_UNARIO; }
-"!"                 { yylval.entero = 2; return OP_UNARIO; }
+"++"                { yylval.atrib = 0; return OP_UNARIO; }
+"--"                { yylval.atrib = 1; return OP_UNARIO; }
+"!"                 { yylval.atrib = 2; return OP_UNARIO; }
 
     /* OPERADORES LÓGICOS Y ASIGNACIÓN */
 "&&"                { return OP_AND; }
@@ -98,6 +100,6 @@ LETRA_NUM   [a-zA-Z0-9_]
 ";"                 { return PUNTO_COMA; }
 
     /* ERROR LÉXICO */
-.                   { printf("\n[Línea %2d] *** Error léxico: %s\n", yylineno, yytext); }
+.                   { printf("[Línea %2d] *** Error léxico: %s\n", yylineno, yytext); }
 
 %%

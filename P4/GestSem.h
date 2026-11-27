@@ -2,7 +2,6 @@
 ***
 *** Fichero : GestSem.h
 *** Funcion : Declaración de datos y funciones para la gestión del A. Semántico
-***           y de Generación de Código Intermedio.
 ***
 ********************************************************************************* */
 
@@ -20,7 +19,8 @@
 // Punto 1: ya hecho en lexico.l con strdup(yytext) en IDENT
 
 // Punto 2
-void GS_DeclararVariable(char *nombre, unsigned int tipoEstr);
+void GS_DeclararVariable(char *nombre, unsigned int tipoEstr,
+                         unsigned int tamDim1, unsigned int tamDim2);
 
 // Punto 3
 void GS_InicioBloque(void);
@@ -33,10 +33,13 @@ void GS_EstablecerTipoTmp(dtipo tipo);
 void GS_FinBloque(void);
 
 // Punto 6
+void GS_InicioPrograma(dtipo tipoRetorno);
 void GS_InicioSubprograma(char *nombre, dtipo tipoRetorno);
+void GS_FinSubprograma(void);
 
 // Punto 7
-void GS_DeclararParametro(char *nombre, dtipo tipo, unsigned int tipoEstr);
+void GS_DeclararParametro(char *nombre, dtipo tipo, unsigned int tipoEstr,
+                          unsigned int tamDim1, unsigned int tamDim2);
 void GS_FinCabeceraSubprograma(void);
 
 /* ******************************************************************************
@@ -44,27 +47,34 @@ void GS_FinCabeceraSubprograma(void);
 ****************************************************************************** */
 
 // Punto 1
-dtipo GS_ObtenerTipoVariable(char *nombre);
+atributos GS_CrearAtributo(dtipo tipo, unsigned int tipoEstr,
+                           unsigned int tamDim1, unsigned int tamDim2);
+atributos GS_ObtenerVariable(char *nombre);
+atributos GS_AccesoArray1D(char *nombre, atributos idx);
+atributos GS_AccesoArray2D(char *nombre, atributos idx1, atributos idx2);
 int GS_ObtenerSubprograma(char *nombre);
-dtipo GS_ComprobarIndiceArray(dtipo tipoIdx);
 
 // Punto 2
-void GS_ComprobarCondicion(dtipo tipoCond);
+void GS_ComprobarCondicion(atributos cond);
 
 // Punto 3
-void GS_ComprobarAsignacion(dtipo tipoIzq, dtipo tipoDer);
-void GS_ComprobarDevolver(dtipo tipoExpr);
+void GS_ComprobarAsignacion(atributos izq, atributos der);
+void GS_ComprobarDevolver(atributos expr);
 
 // Punto 4
-dtipo GS_ComprobarOpUnario(int op, dtipo tipo);
-dtipo GS_ComprobarSignoUnario(dtipo tipo);
-dtipo GS_ComprobarOpLogico(dtipo tipo1, dtipo tipo2);
-dtipo GS_ComprobarOpIgualdad(dtipo tipo1, dtipo tipo2);
-dtipo GS_ComprobarOpRelacional(dtipo tipo1, dtipo tipo2);
-dtipo GS_ComprobarOpAritmetico(int op, dtipo tipo1, dtipo tipo2);
-void GS_ComprobarParametroLlamada(int posSubprog, unsigned int numArg, dtipo tipoArg);
-dtipo GS_ComprobarNumParamLlamada(int posSubprog, unsigned int numArgs);
+atributos GS_ComprobarOpUnario(int op, atributos expr);
+atributos GS_ComprobarSignoUnario(atributos expr);
+atributos GS_ComprobarOpLogico(atributos e1, atributos e2);
+atributos GS_ComprobarOpIgualdad(atributos e1, atributos e2);
+atributos GS_ComprobarOpRelacional(atributos e1, atributos e2);
+atributos GS_ComprobarOpAritmetico(int op, atributos e1, atributos e2);
 
-
+// Punto 4 (Arrays literales y llamadas a subprogramas)
+atributos GS_IniciarFilaArray(atributos elem);
+atributos GS_AnadirElemFilaArray(atributos fila, atributos elem);
+atributos GS_CombinarFilasArray(atributos f1, atributos f2, int esPrimeraCombinacion);
+void GS_InicioLlamada(char *nombre);
+void GS_ComprobarSiguienteArg(atributos arg);
+atributos GS_FinLlamada(void);
 
 #endif
