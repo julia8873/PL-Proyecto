@@ -459,3 +459,78 @@ atributos GS_FinLlamada(void) {
     }
     return GS_CrearAtributo(TS[llam.posSubprog].tipoDato, 0, 0, 0);
 }
+
+/* ******************************************************************************
+*** GENERACIÓN DE CÓDIGO INTERMEDIO - Práctica 5
+****************************************************************************** */
+
+FILE *fSalida = NULL;
+static unsigned int contTemporales = 0;
+static unsigned int contEtiquetas = 0;
+
+void GC_AbrirSalida(const char *nombreFichero) {
+    fSalida = fopen(nombreFichero, "w");
+    if (fSalida == NULL) {
+        fprintf(stderr, "Error: no se puede abrir el fichero de salida '%s'\n", nombreFichero);
+        exit(EXIT_FAILURE);
+    }
+}
+
+void GC_CerrarSalida(void) {
+    if (fSalida != NULL) {
+        fclose(fSalida);
+        fSalida = NULL;
+    }
+}
+
+void GC_Emitir(const char *codigo) {
+    if (fSalida != NULL && codigo != NULL) {
+        fputs(codigo, fSalida);
+    }
+}
+
+char *temporal(void) {
+    char buffer[32];
+    snprintf(buffer, sizeof(buffer), "temp%u", contTemporales++);
+    return strdup(buffer);
+}
+
+char *etiqueta(void) {
+    char buffer[32];
+    snprintf(buffer, sizeof(buffer), "etiqueta%u", contEtiquetas++);
+    return strdup(buffer);
+}
+
+const char *GC_TipoC(dtipo tipo) {
+    switch (tipo) {
+        case ENTERO:   return "int";
+        case FLOTANTE: return "float";
+        case CARACTER: return "char";
+        case BOOLEANO: return "int";
+        default:       return "int";
+    }
+}
+
+const char *GC_FormatoC(dtipo tipo) {
+    switch (tipo) {
+        case ENTERO:   return "%d";
+        case FLOTANTE: return "%f";
+        case CARACTER: return "%c";
+        case BOOLEANO: return "%d";
+        default:       return "%d";
+    }
+}
+
+char *GC_Concatenar(const char *s1, const char *s2) {
+    size_t len1 = (s1 != NULL) ? strlen(s1) : 0;
+    size_t len2 = (s2 != NULL) ? strlen(s2) : 0;
+    char *res = (char *)malloc(len1 + len2 + 1);
+    if (res == NULL) {
+        fprintf(stderr, "Error: sin memoria al concatenar código intermedio.\n");
+        exit(EXIT_FAILURE);
+    }
+    if (s1 != NULL) memcpy(res, s1, len1);
+    if (s2 != NULL) memcpy(res + len1, s2, len2);
+    res[len1 + len2] = '\0';
+    return res;
+}

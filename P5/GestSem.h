@@ -9,6 +9,7 @@
 #define __SEMANTICOGEST__
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "TS.h"
 
@@ -76,5 +77,22 @@ atributos GS_CombinarFilasArray(atributos f1, atributos f2, int esPrimeraCombina
 void GS_InicioLlamada(char *nombre);
 void GS_ComprobarSiguienteArg(atributos arg);
 atributos GS_FinLlamada(void);
+
+/* ******************************************************************************
+*** Funciones Generación de Código Intermedio - Práctica 5
+****************************************************************************** */
+
+extern FILE *fSalida;
+
+void GC_AbrirSalida(const char *nombreFichero);
+void GC_CerrarSalida(void);
+void GC_Emitir(const char *codigo);
+
+char *temporal(void);
+char *etiqueta(void);
+
+const char *GC_TipoC(dtipo tipo);
+const char *GC_FormatoC(dtipo tipo);
+char *GC_Concatenar(const char *s1, const char *s2);
 
 #endif

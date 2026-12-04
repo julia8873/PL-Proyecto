@@ -7,6 +7,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include "GestSem.h"
 
 extern FILE *yyin;
 extern int yylineno;
@@ -32,5 +33,9 @@ FILE *abrir_entrada(int argc, char *argv[]) {
 
 int main(int argc, char *argv[]) {
     yyin = abrir_entrada(argc, argv);
-    return yyparse();
+    const char *ficheroSalida = (argc > 2) ? argv[2] : "salida.c";
+    GC_AbrirSalida(ficheroSalida);
+    int res = yyparse();
+    GC_CerrarSalida();
+    return res;
 }
