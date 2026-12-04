@@ -18,8 +18,17 @@ typedef enum {
     MARCA = 0,         // Marca de inicio de bloque.
     SUBPROGRAMA,       // Entrada de subprograma (función o procedimiento, según lenguaje asignado).
     VARIABLE,          // Entrada de una variable.
-    PARAMETRO_FORMAL   // Entrada de un parámetro formal de un subprograma
+    PARAMETRO_FORMAL,  // Entrada de un parámetro formal de un subprograma.
+    DESCRIPTOR_CONTROL // Descriptor de instrucción de control de flujo (if, while, for, case).
 } tipoEntrada ;
+
+// Descriptor de instrucción de control para generación de código intermedio (sec. 5.8)
+typedef struct {
+    char *EtiquetaEntrada ;  // Nombre de la etiqueta de entrada (bucles).
+    char *EtiquetaSalida ;   // Nombre de la etiqueta de salida.
+    char *EtiquetaElse ;     // Nombre de la etiqueta del else (if).
+    char *NombreVarControl ; // Nombre de la variable de control (for / case).
+} DescriptorDeInstrControl ;
 
 // Estructura para un elemento de la TS
 typedef struct {
@@ -30,6 +39,7 @@ typedef struct {
     unsigned int tamDim1 ;   // Tamaño de la dimensión 1 (si es array/matriz).
     unsigned int tamDim2 ;   // Tamaño de la dimensión 2 (si es matriz 2D).
     unsigned int nParam ;    // Número de parámetros, si es subprograma.
+    DescriptorDeInstrControl descriptorControl ; // Etiquetas y var. de control (si es DESCRIPTOR_CONTROL).
 } entradaTS ;
 
 //---------------------------------------------------
@@ -65,6 +75,8 @@ typedef struct {
     unsigned int tipoEstr ;  // 0=escalar, 1=array 1D, 2=matriz 2D.
     unsigned int tamDim1 ;   // Tamaño dimensión 1.
     unsigned int tamDim2 ;   // Tamaño dimensión 2.
+    char *nombre ;           // Atributo sintetizado: nombre de variable temporal o valor en generación de código.
+    char *codigo ;           // Código intermedio generado y concatenado para el símbolo.
 } atributos ;
 
 //------------------------------------------------
@@ -88,6 +100,10 @@ void TS_InsertaSubprograma(char *nombre, dtipo tipoRetorno);
 void TS_InsertaParamFormal(char *nombre, dtipo tipo, unsigned int tipoEstr,
                            unsigned int tamDim1, unsigned int tamDim2);
 void TS_ActualizaNParam(unsigned int posSubprog, unsigned int numParam);
+void TS_InsertaDescriptorControl(char *etiqEntrada, char *etiqSalida,
+                                 char *etiqElse, char *nombreVarControl);
+DescriptorDeInstrControl *TS_ObtenerDescriptorControl(void);
+void TS_EliminaDescriptorControl(void);
 
 // Funciones de apoyo / depuración de la TS
 

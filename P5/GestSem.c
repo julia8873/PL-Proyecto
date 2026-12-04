@@ -127,6 +127,8 @@ atributos GS_CrearAtributo(dtipo tipo, unsigned int tipoEstr,
     a.tipoEstr = tipoEstr;
     a.tamDim1 = tamDim1;
     a.tamDim2 = tamDim2;
+    a.nombre = NULL;
+    a.codigo = NULL;
     return a;
 }
 

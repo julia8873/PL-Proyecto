@@ -67,6 +67,16 @@ void TS_EliminaEntrada(void) {
             free(TS[TOPE].nombre);
             TS[TOPE].nombre = NULL;
         }
+        if (TS[TOPE].entrada == DESCRIPTOR_CONTROL) {
+            free(TS[TOPE].descriptorControl.EtiquetaEntrada);
+            free(TS[TOPE].descriptorControl.EtiquetaSalida);
+            free(TS[TOPE].descriptorControl.EtiquetaElse);
+            free(TS[TOPE].descriptorControl.NombreVarControl);
+            TS[TOPE].descriptorControl.EtiquetaEntrada = NULL;
+            TS[TOPE].descriptorControl.EtiquetaSalida = NULL;
+            TS[TOPE].descriptorControl.EtiquetaElse = NULL;
+            TS[TOPE].descriptorControl.NombreVarControl = NULL;
+        }
     }
 }
 
@@ -114,7 +124,7 @@ void TS_InsertaVariable(char *nombre, dtipo tipo, unsigned int tipoEstr,
         return;
     }
 
-    entradaTS ent;
+    entradaTS ent = {0};
     ent.entrada = VARIABLE;
     ent.nombre = (nombre != NULL) ? strdup(nombre) : NULL;
     ent.tipoDato = tipo;
@@ -127,7 +137,7 @@ void TS_InsertaVariable(char *nombre, dtipo tipo, unsigned int tipoEstr,
 }
 
 void TS_InsertaMarca(void) {
-    entradaTS ent;
+    entradaTS ent = {0};
     ent.entrada = MARCA;
     ent.nombre = NULL;
     ent.tipoDato = NO_ASIGNADO;
@@ -146,7 +156,7 @@ void TS_InsertaSubprograma(char *nombre, dtipo tipoRetorno) {
         return;
     }
 
-    entradaTS ent;
+    entradaTS ent = {0};
     ent.entrada = SUBPROGRAMA;
     ent.nombre = (nombre != NULL) ? strdup(nombre) : NULL;
     ent.tipoDato = tipoRetorno;
@@ -174,7 +184,7 @@ void TS_InsertaParamFormal(char *nombre, dtipo tipo, unsigned int tipoEstr,
         }
     }
 
-    entradaTS ent;
+    entradaTS ent = {0};
     ent.entrada = PARAMETRO_FORMAL;
     ent.nombre = (nombre != NULL) ? strdup(nombre) : NULL;
     ent.tipoDato = tipo;
@@ -192,6 +202,39 @@ void TS_ActualizaNParam(unsigned int posSubprog, unsigned int numParam) {
     }
 }
 
+void TS_InsertaDescriptorControl(char *etiqEntrada, char *etiqSalida,
+                                 char *etiqElse, char *nombreVarControl) {
+    entradaTS ent = {0};
+    ent.entrada = DESCRIPTOR_CONTROL;
+    ent.nombre = NULL;
+    ent.tipoDato = NO_ASIGNADO;
+    ent.descriptorControl.EtiquetaEntrada = (etiqEntrada != NULL) ? strdup(etiqEntrada) : NULL;
+    ent.descriptorControl.EtiquetaSalida = (etiqSalida != NULL) ? strdup(etiqSalida) : NULL;
+    ent.descriptorControl.EtiquetaElse = (etiqElse != NULL) ? strdup(etiqElse) : NULL;
+    ent.descriptorControl.NombreVarControl = (nombreVarControl != NULL) ? strdup(nombreVarControl) : NULL;
+
+    TS_InsertaEntrada(ent);
+}
+
+DescriptorDeInstrControl *TS_ObtenerDescriptorControl(void) {
+    for (int i = (int)TOPE - 1; i >= 0; i--) {
+        if (TS[i].entrada == DESCRIPTOR_CONTROL) {
+            return &TS[i].descriptorControl;
+        }
+    }
+    return NULL;
+}
+
+void TS_EliminaDescriptorControl(void) {
+    while (TOPE > 0) {
+        tipoEntrada tipo = TS[TOPE - 1].entrada;
+        TS_EliminaEntrada();
+        if (tipo == DESCRIPTOR_CONTROL) {
+            break;
+        }
+    }
+}
+
 //------------------------------------------------
 // Funciones de apoyo / depuración de la TS
 
@@ -200,8 +243,9 @@ void TS_MostrarTipoEntrada(tipoEntrada tipo) {
         case MARCA:            printf("%-16s", "MARCA"); break;
         case SUBPROGRAMA:      printf("%-16s", "SUBPROGRAMA"); break;
         case VARIABLE:         printf("%-16s", "VARIABLE"); break;
-        case PARAMETRO_FORMAL: printf("%-16s", "PARAMETRO_FORMAL"); break;
-        default:               printf("%-16s", "OTRO"); break;
+        case PARAMETRO_FORMAL:   printf("%-18s", "PARAMETRO_FORMAL"); break;
+        case DESCRIPTOR_CONTROL: printf("%-18s", "DESCRIPTOR_CONTROL"); break;
+        default:                 printf("%-18s", "OTRO"); break;
     }
 }
 
