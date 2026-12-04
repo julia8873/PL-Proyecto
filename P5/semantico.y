@@ -76,13 +76,16 @@ Programa
 
 Cabecera_programa
     : TIPO_DATO PRINCIPAL PAR_IZQ PAR_DER
-      { GS_InicioPrograma(GS_ConvertirTipo($1.atrib)); }
+      { GS_InicioPrograma(GS_ConvertirTipo($1.atrib));
+        GC_InicioPrograma(); }
     ;
 
 bloque
-    : LLAVE_IZQ { GS_InicioBloque(); }
-      Declar_de_variables_locales Declar_de_subprogs Sentencias
-      LLAVE_DER { GS_FinBloque(); }
+    : LLAVE_IZQ { GS_InicioBloque(); GC_InicioBloque(); }
+      Declar_de_variables_locales Declar_de_subprogs
+      { GC_InicioCuerpoBloque(); }
+      Sentencias
+      LLAVE_DER { GC_FinBloque(); GS_FinBloque(); }
     ;
 
 Declar_de_subprogs
@@ -121,9 +124,11 @@ Tipo_dato
 
 Lista_identificadores
     : Lista_identificadores COMA Variable_declar
-      { GS_DeclararVariable($3.cadena, $3.tipoEstr, $3.tamDim1, $3.tamDim2); }
+      { GS_DeclararVariable($3.cadena, $3.tipoEstr, $3.tamDim1, $3.tamDim2);
+        GC_DeclararVariable($3.cadena, (dtipo)tipoTmp, $3.tipoEstr, $3.tamDim1, $3.tamDim2); }
     | Variable_declar
-      { GS_DeclararVariable($1.cadena, $1.tipoEstr, $1.tamDim1, $1.tamDim2); }
+      { GS_DeclararVariable($1.cadena, $1.tipoEstr, $1.tamDim1, $1.tamDim2);
+        GC_DeclararVariable($1.cadena, (dtipo)tipoTmp, $1.tipoEstr, $1.tamDim1, $1.tamDim2); }
     ;
 
 Variable_declar
@@ -186,24 +191,35 @@ Sentencia
 
 sentencia_asignacion
     : Variable_usar OP_ASSIGN expresion PUNTO_COMA
-      { GS_ComprobarAsignacion($1, $3); }
+      { GS_ComprobarAsignacion($1, $3);
+        GC_Asignacion($1, $3); }
     ;
 
 sentencia_incdec
     : OP_UNARIO Variable_usar PUNTO_COMA
-      { GS_ComprobarOpUnario($1.atrib, $2); }
+      { GS_ComprobarOpUnario($1.atrib, $2);
+        GC_IncDec($1.cadena, $2); }
+    ;
+
+cabecera_si
+    : SI PAR_IZQ expresion PAR_DER
+      { GS_ComprobarCondicion($3);
+        GC_InicioSi($3); }
     ;
 
 sentencia_si
-    : SI PAR_IZQ expresion PAR_DER Sentencia %prec ENTONCES
-      { GS_ComprobarCondicion($3); }
-    | SI PAR_IZQ expresion PAR_DER Sentencia SINO Sentencia
-      { GS_ComprobarCondicion($3); }
+    : cabecera_si Sentencia %prec ENTONCES
+      { GC_FinSiSinSino(); }
+    | cabecera_si Sentencia SINO { GC_InicioSino(); } Sentencia
+      { GC_FinSiConSino(); }
     ;
 
 sentencia_mientras
-    : MIENTRAS PAR_IZQ expresion PAR_DER Sentencia
-      { GS_ComprobarCondicion($3); }
+    : MIENTRAS { GC_InicioMientras(); } PAR_IZQ expresion PAR_DER
+      { GS_ComprobarCondicion($4);
+        GC_CondicionMientras($4); }
+      Sentencia
+      { GC_FinMientras(); }
     ;
 
 sentencia_entrada
@@ -216,17 +232,21 @@ sentencia_salida
 
 sentencia_devolver
     : DEVOLVER expresion PUNTO_COMA
-      { GS_ComprobarDevolver($2); }
+      { GS_ComprobarDevolver($2);
+        GC_Devolver($2); }
     ;
 
 sentencia_hacer_hasta
-    : HACER bloque HASTA PAR_IZQ expresion PAR_DER PUNTO_COMA
-      { GS_ComprobarCondicion($5); }
+    : HACER { GC_InicioHacerHasta(); } bloque HASTA PAR_IZQ expresion PAR_DER PUNTO_COMA
+      { GS_ComprobarCondicion($6);
+        GC_FinHacerHasta($6); }
     ;
 
 lista_variables
     : lista_variables COMA Variable_usar
+      { GC_LeerVariable($3); }
     | Variable_usar
+      { GC_LeerVariable($1); }
     ;
 
 lista_expresiones_o_cadena
@@ -236,7 +256,9 @@ lista_expresiones_o_cadena
 
 elem_salida
     : expresion
+      { GC_EscribirExpresion($1); }
     | CTE_CADENA
+      { GC_EscribirCadena($1.cadena); }
     ;
 
 /* ==================================================================== */
@@ -247,23 +269,23 @@ expresion
     : PAR_IZQ expresion PAR_DER
       { $$ = $2; }
     | OP_UNARIO expresion
-      { $$ = GS_ComprobarOpUnario($1.atrib, $2); }
+      { $$ = GC_ExpresionUnaria(GS_ComprobarOpUnario($1.atrib, $2), $1.cadena, $2); }
     | OP_SUMRES expresion %prec OP_UNARIO
-      { $$ = GS_ComprobarSignoUnario($2); }
+      { $$ = GC_ExpresionUnaria(GS_ComprobarSignoUnario($2), $1.cadena, $2); }
     | expresion OP_OR expresion
-      { $$ = GS_ComprobarOpLogico($1, $3); }
+      { $$ = GC_ExpresionBinaria(GS_ComprobarOpLogico($1, $3), $1, $2.cadena, $3); }
     | expresion OP_XOR expresion
-      { $$ = GS_ComprobarOpLogico($1, $3); }
+      { $$ = GC_ExpresionBinaria(GS_ComprobarOpLogico($1, $3), $1, $2.cadena, $3); }
     | expresion OP_AND expresion
-      { $$ = GS_ComprobarOpLogico($1, $3); }
+      { $$ = GC_ExpresionBinaria(GS_ComprobarOpLogico($1, $3), $1, $2.cadena, $3); }
     | expresion OP_IGUAL expresion
-      { $$ = GS_ComprobarOpIgualdad($1, $3); }
+      { $$ = GC_ExpresionBinaria(GS_ComprobarOpIgualdad($1, $3), $1, $2.cadena, $3); }
     | expresion OP_REL expresion
-      { $$ = GS_ComprobarOpRelacional($1, $3); }
+      { $$ = GC_ExpresionBinaria(GS_ComprobarOpRelacional($1, $3), $1, $2.cadena, $3); }
     | expresion OP_SUMRES expresion
-      { $$ = GS_ComprobarOpAritmetico(0, $1, $3); }
+      { $$ = GC_ExpresionBinaria(GS_ComprobarOpAritmetico(0, $1, $3), $1, $2.cadena, $3); }
     | expresion OP_MULTDIV expresion
-      { $$ = GS_ComprobarOpAritmetico($2.atrib, $1, $3); }
+      { $$ = GC_ExpresionBinaria(GS_ComprobarOpAritmetico($2.atrib, $1, $3), $1, $2.cadena, $3); }
     | Variable_usar
       { $$ = $1; }
     | constante
@@ -307,13 +329,13 @@ lista_argumentos
 
 constante
     : CTE_ENTERA
-      { $$ = GS_CrearAtributo(ENTERO, 0, 0, 0); }
+      { $$ = GC_CrearConstante(ENTERO, $1.cadena); }
     | CTE_REAL
-      { $$ = GS_CrearAtributo(FLOTANTE, 0, 0, 0); }
+      { $$ = GC_CrearConstante(FLOTANTE, $1.cadena); }
     | CTE_BOOLEANA
-      { $$ = GS_CrearAtributo(BOOLEANO, 0, 0, 0); }
+      { $$ = GC_CrearConstante(BOOLEANO, $1.cadena); }
     | CTE_CARACTER
-      { $$ = GS_CrearAtributo(CARACTER, 0, 0, 0); }
+      { $$ = GC_CrearConstante(CARACTER, $1.cadena); }
     | constante_array
       { $$ = $1; }
     ;

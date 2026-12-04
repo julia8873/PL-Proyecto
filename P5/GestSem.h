@@ -95,4 +95,34 @@ const char *GC_TipoC(dtipo tipo);
 const char *GC_FormatoC(dtipo tipo);
 char *GC_Concatenar(const char *s1, const char *s2);
 
+void GC_InicioPrograma(void);
+void GC_InicioBloque(void);
+void GC_InicioCuerpoBloque(void);
+void GC_FinBloque(void);
+void GC_DeclararVariable(const char *nombre, dtipo tipo, unsigned int tipoEstr,
+                         unsigned int tamDim1, unsigned int tamDim2);
+
+atributos GC_CrearConstante(dtipo tipo, const char *lexema);
+atributos GC_ExpresionBinaria(atributos res, atributos e1, const char *op, atributos e2);
+atributos GC_ExpresionUnaria(atributos res, const char *op, atributos e);
+
+void GC_Asignacion(atributos izq, atributos der);
+void GC_IncDec(const char *op, atributos var);
+void GC_LeerVariable(atributos var);
+void GC_EscribirExpresion(atributos expr);
+void GC_EscribirCadena(const char *cadena);
+void GC_Devolver(atributos expr);
+
+void GC_InicioSi(atributos cond);
+void GC_InicioSino(void);
+void GC_FinSiSinSino(void);
+void GC_FinSiConSino(void);
+
+void GC_InicioMientras(void);
+void GC_CondicionMientras(atributos cond);
+void GC_FinMientras(void);
+
+void GC_InicioHacerHasta(void);
+void GC_FinHacerHasta(atributos cond);
+
 #endif

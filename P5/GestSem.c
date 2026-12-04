@@ -140,8 +140,11 @@ atributos GS_ObtenerVariable(char *nombre) {
                yylineno, (nombre != NULL) ? nombre : "?");
         return GS_CrearAtributo(DESCONOCIDO, 0, 0, 0);
     }
-    return GS_CrearAtributo(TS[pos].tipoDato, TS[pos].tipoEstr,
-                            TS[pos].tamDim1, TS[pos].tamDim2);
+    atributos res = GS_CrearAtributo(TS[pos].tipoDato, TS[pos].tipoEstr,
+                                     TS[pos].tamDim1, TS[pos].tamDim2);
+    res.nombre = (nombre != NULL) ? strdup(nombre) : strdup("");
+    res.codigo = strdup("");
+    return res;
 }
 
 // Punto 1
@@ -159,11 +162,19 @@ atributos GS_AccesoArray1D(char *nombre, atributos idx) {
                yylineno, (nombre != NULL) ? nombre : "?");
         return GS_CrearAtributo(DESCONOCIDO, 0, 0, 0);
     }
+    atributos res;
     if (var.tipoEstr == 1) {
-        return GS_CrearAtributo(var.tipo, 0, 0, 0);
+        res = GS_CrearAtributo(var.tipo, 0, 0, 0);
+    } else {
+        /* Si es 2D, un índice devuelve una fila (1D de tamaño tamDim2) */
+        res = GS_CrearAtributo(var.tipo, 1, var.tamDim2, 0);
     }
-    /* Si es 2D, un índice devuelve una fila (1D de tamaño tamDim2) */
-    return GS_CrearAtributo(var.tipo, 1, var.tamDim2, 0);
+    const char *idxNom = (idx.nombre != NULL) ? idx.nombre : "0";
+    size_t len = strlen(nombre) + strlen(idxNom) + 3;
+    res.nombre = (char *)malloc(len);
+    snprintf(res.nombre, len, "%s[%s]", nombre, idxNom);
+    res.codigo = (idx.codigo != NULL) ? strdup(idx.codigo) : strdup("");
+    return res;
 }
 
 // Punto 1
@@ -185,7 +196,14 @@ atributos GS_AccesoArray2D(char *nombre, atributos idx1, atributos idx2) {
                yylineno, (nombre != NULL) ? nombre : "?");
         return GS_CrearAtributo(DESCONOCIDO, 0, 0, 0);
     }
-    return GS_CrearAtributo(var.tipo, 0, 0, 0);
+    atributos res = GS_CrearAtributo(var.tipo, 0, 0, 0);
+    const char *i1 = (idx1.nombre != NULL) ? idx1.nombre : "0";
+    const char *i2 = (idx2.nombre != NULL) ? idx2.nombre : "0";
+    size_t len = strlen(nombre) + strlen(i1) + strlen(i2) + 5;
+    res.nombre = (char *)malloc(len);
+    snprintf(res.nombre, len, "%s[%s][%s]", nombre, i1, i2);
+    res.codigo = GC_Concatenar(idx1.codigo, idx2.codigo);
+    return res;
 }
 
 // Punto 1
@@ -467,6 +485,14 @@ atributos GS_FinLlamada(void) {
 FILE *fSalida = NULL;
 static unsigned int contTemporales = 0;
 static unsigned int contEtiquetas = 0;
+static int nivelBloque = 0;
+
+static void GC_EmitirIndent(int nivel) {
+    if (fSalida == NULL) return;
+    for (int i = 0; i < nivel; i++) {
+        fputs("    ", fSalida);
+    }
+}
 
 void GC_AbrirSalida(const char *nombreFichero) {
     fSalida = fopen(nombreFichero, "w");
@@ -533,4 +559,309 @@ char *GC_Concatenar(const char *s1, const char *s2) {
     if (s2 != NULL) memcpy(res + len1, s2, len2);
     res[len1 + len2] = '\0';
     return res;
+}
+
+void GC_InicioPrograma(void) {
+    nivelBloque = 0;
+    GC_Emitir("#include <stdio.h>\n");
+    GC_Emitir("#include <stdlib.h>\n\n");
+}
+
+void GC_InicioBloque(void) {
+    nivelBloque++;
+    if (nivelBloque > 1) {
+        GC_EmitirIndent(nivelBloque - 1);
+        GC_Emitir("{\n");
+    }
+}
+
+void GC_InicioCuerpoBloque(void) {
+    if (nivelBloque == 1) {
+        GC_Emitir("\nint main(int argc, char *argv[]) {\n");
+    }
+}
+
+void GC_FinBloque(void) {
+    if (nivelBloque > 0) {
+        GC_EmitirIndent(nivelBloque - 1);
+        GC_Emitir("}\n");
+        nivelBloque--;
+    }
+}
+
+void GC_DeclararVariable(const char *nombre, dtipo tipo, unsigned int tipoEstr,
+                         unsigned int tamDim1, unsigned int tamDim2) {
+    if (nombre == NULL || fSalida == NULL) return;
+
+    if (nivelBloque > 1) {
+        GC_EmitirIndent(nivelBloque);
+    }
+
+    const char *tipoC = GC_TipoC(tipo);
+    if (tipoEstr == 0) {
+        fprintf(fSalida, "%s %s;\n", tipoC, nombre);
+    } else if (tipoEstr == 1) {
+        fprintf(fSalida, "%s %s[%u];\n", tipoC, nombre, tamDim1);
+    } else if (tipoEstr == 2) {
+        fprintf(fSalida, "%s %s[%u][%u];\n", tipoC, nombre, tamDim1, tamDim2);
+    }
+}
+
+atributos GC_CrearConstante(dtipo tipo, const char *lexema) {
+    atributos a = GS_CrearAtributo(tipo, 0, 0, 0);
+    a.nombre = (lexema != NULL) ? strdup(lexema) : strdup("");
+    a.codigo = strdup("");
+    return a;
+}
+
+atributos GC_ExpresionBinaria(atributos res, atributos e1, const char *op, atributos e2) {
+    if (res.tipo == DESCONOCIDO || res.tipoEstr != 0) {
+        return res;
+    }
+
+    char *tmp = temporal();
+    const char *tipoC = GC_TipoC(res.tipo);
+    const char *n1 = (e1.nombre != NULL) ? e1.nombre : "";
+    const char *n2 = (e2.nombre != NULL) ? e2.nombre : "";
+    const char *oper = (op != NULL) ? op : "";
+
+    size_t lenSent = strlen(tipoC) + strlen(tmp) * 2 + strlen(n1) + strlen(oper) + strlen(n2) + 20;
+    char *sent = (char *)malloc(lenSent);
+    snprintf(sent, lenSent, "%s %s;\n%s = %s %s %s;\n", tipoC, tmp, tmp, n1, oper, n2);
+
+    char *prev = GC_Concatenar(e1.codigo, e2.codigo);
+    res.codigo = GC_Concatenar(prev, sent);
+    res.nombre = tmp;
+
+    free(prev);
+    free(sent);
+    return res;
+}
+
+atributos GC_ExpresionUnaria(atributos res, const char *op, atributos e) {
+    if (res.tipo == DESCONOCIDO || res.tipoEstr != 0) {
+        return res;
+    }
+
+    char *tmp = temporal();
+    const char *tipoC = GC_TipoC(res.tipo);
+    const char *ne = (e.nombre != NULL) ? e.nombre : "";
+    const char *oper = (op != NULL) ? op : "";
+
+    size_t lenSent = strlen(tipoC) + strlen(tmp) * 2 + strlen(oper) + strlen(ne) + 18;
+    char *sent = (char *)malloc(lenSent);
+    snprintf(sent, lenSent, "%s %s;\n%s = %s%s;\n", tipoC, tmp, tmp, oper, ne);
+
+    res.codigo = GC_Concatenar(e.codigo, sent);
+    res.nombre = tmp;
+
+    free(sent);
+    return res;
+}
+
+static void GC_EmitirLineasIndentadas(const char *codigo, int nivel) {
+    if (fSalida == NULL || codigo == NULL || codigo[0] == '\0') return;
+    const char *p = codigo;
+    while (*p != '\0') {
+        GC_EmitirIndent(nivel);
+        const char *nl = strchr(p, '\n');
+        if (nl != NULL) {
+            fwrite(p, 1, (size_t)(nl - p + 1), fSalida);
+            p = nl + 1;
+        } else {
+            fprintf(fSalida, "%s\n", p);
+            break;
+        }
+    }
+}
+
+void GC_Asignacion(atributos izq, atributos der) {
+    if (fSalida == NULL || izq.tipo == DESCONOCIDO || der.tipo == DESCONOCIDO) return;
+    if (izq.tipoEstr != 0 || der.tipoEstr != 0) return;
+
+    GC_EmitirIndent(nivelBloque);
+    GC_Emitir("{\n");
+    GC_EmitirLineasIndentadas(izq.codigo, nivelBloque + 1);
+    GC_EmitirLineasIndentadas(der.codigo, nivelBloque + 1);
+    GC_EmitirIndent(nivelBloque + 1);
+    fprintf(fSalida, "%s = %s;\n",
+            (izq.nombre != NULL) ? izq.nombre : "",
+            (der.nombre != NULL) ? der.nombre : "");
+    GC_EmitirIndent(nivelBloque);
+    GC_Emitir("}\n");
+}
+
+void GC_IncDec(const char *op, atributos var) {
+    if (fSalida == NULL || var.tipo == DESCONOCIDO || var.tipoEstr != 0) return;
+
+    GC_EmitirIndent(nivelBloque);
+    GC_Emitir("{\n");
+    GC_EmitirLineasIndentadas(var.codigo, nivelBloque + 1);
+    GC_EmitirIndent(nivelBloque + 1);
+    fprintf(fSalida, "%s%s;\n",
+            (op != NULL) ? op : "",
+            (var.nombre != NULL) ? var.nombre : "");
+    GC_EmitirIndent(nivelBloque);
+    GC_Emitir("}\n");
+}
+
+void GC_LeerVariable(atributos var) {
+    if (fSalida == NULL || var.tipo == DESCONOCIDO || var.tipoEstr != 0) return;
+
+    const char *fmt = (var.tipo == CARACTER) ? " %c" : GC_FormatoC(var.tipo);
+    GC_EmitirIndent(nivelBloque);
+    GC_Emitir("{\n");
+    GC_EmitirLineasIndentadas(var.codigo, nivelBloque + 1);
+    GC_EmitirIndent(nivelBloque + 1);
+    fprintf(fSalida, "scanf(\"%s\", &%s);\n", fmt,
+            (var.nombre != NULL) ? var.nombre : "");
+    GC_EmitirIndent(nivelBloque);
+    GC_Emitir("}\n");
+}
+
+void GC_EscribirExpresion(atributos expr) {
+    if (fSalida == NULL || expr.tipo == DESCONOCIDO || expr.tipoEstr != 0) return;
+
+    GC_EmitirIndent(nivelBloque);
+    GC_Emitir("{\n");
+    GC_EmitirLineasIndentadas(expr.codigo, nivelBloque + 1);
+    GC_EmitirIndent(nivelBloque + 1);
+    fprintf(fSalida, "printf(\"%s\", %s);\n",
+            GC_FormatoC(expr.tipo),
+            (expr.nombre != NULL) ? expr.nombre : "");
+    GC_EmitirIndent(nivelBloque);
+    GC_Emitir("}\n");
+}
+
+void GC_EscribirCadena(const char *cadena) {
+    if (fSalida == NULL || cadena == NULL) return;
+
+    GC_EmitirIndent(nivelBloque);
+    fprintf(fSalida, "printf(\"%%s\", %s);\n", cadena);
+}
+
+void GC_Devolver(atributos expr) {
+    if (fSalida == NULL || expr.tipo == DESCONOCIDO || expr.tipoEstr != 0) return;
+
+    GC_EmitirIndent(nivelBloque);
+    GC_Emitir("{\n");
+    GC_EmitirLineasIndentadas(expr.codigo, nivelBloque + 1);
+    GC_EmitirIndent(nivelBloque + 1);
+    fprintf(fSalida, "return %s;\n", (expr.nombre != NULL) ? expr.nombre : "0");
+    GC_EmitirIndent(nivelBloque);
+    GC_Emitir("}\n");
+}
+
+void GC_InicioSi(atributos cond) {
+    char *etiqElse = etiqueta();
+    char *etiqSalida = etiqueta();
+    TS_InsertaDescriptorControl(NULL, etiqSalida, etiqElse, NULL);
+
+    if (fSalida != NULL) {
+        GC_EmitirIndent(nivelBloque);
+        GC_Emitir("{\n");
+        GC_EmitirLineasIndentadas(cond.codigo, nivelBloque + 1);
+        GC_EmitirIndent(nivelBloque + 1);
+        fprintf(fSalida, "if (!%s) goto %s;\n",
+                (cond.nombre != NULL) ? cond.nombre : "0", etiqElse);
+        GC_EmitirIndent(nivelBloque);
+        GC_Emitir("}\n");
+    }
+
+    free(etiqElse);
+    free(etiqSalida);
+}
+
+void GC_InicioSino(void) {
+    DescriptorDeInstrControl *desc = TS_ObtenerDescriptorControl();
+    if (fSalida == NULL || desc == NULL) return;
+
+    GC_EmitirIndent(nivelBloque);
+    fprintf(fSalida, "goto %s;\n", desc->EtiquetaSalida);
+    GC_EmitirIndent(nivelBloque);
+    fprintf(fSalida, "%s: ;\n", desc->EtiquetaElse);
+}
+
+void GC_FinSiSinSino(void) {
+    DescriptorDeInstrControl *desc = TS_ObtenerDescriptorControl();
+    if (fSalida != NULL && desc != NULL) {
+        GC_EmitirIndent(nivelBloque);
+        fprintf(fSalida, "%s: ;\n", desc->EtiquetaElse);
+    }
+    TS_EliminaDescriptorControl();
+}
+
+void GC_FinSiConSino(void) {
+    DescriptorDeInstrControl *desc = TS_ObtenerDescriptorControl();
+    if (fSalida != NULL && desc != NULL) {
+        GC_EmitirIndent(nivelBloque);
+        fprintf(fSalida, "%s: ;\n", desc->EtiquetaSalida);
+    }
+    TS_EliminaDescriptorControl();
+}
+
+void GC_InicioMientras(void) {
+    char *etiqEntrada = etiqueta();
+    char *etiqSalida = etiqueta();
+    TS_InsertaDescriptorControl(etiqEntrada, etiqSalida, NULL, NULL);
+
+    if (fSalida != NULL) {
+        GC_EmitirIndent(nivelBloque);
+        fprintf(fSalida, "%s: ;\n", etiqEntrada);
+    }
+
+    free(etiqEntrada);
+    free(etiqSalida);
+}
+
+void GC_CondicionMientras(atributos cond) {
+    DescriptorDeInstrControl *desc = TS_ObtenerDescriptorControl();
+    if (fSalida == NULL || desc == NULL) return;
+
+    GC_EmitirIndent(nivelBloque);
+    GC_Emitir("{\n");
+    GC_EmitirLineasIndentadas(cond.codigo, nivelBloque + 1);
+    GC_EmitirIndent(nivelBloque + 1);
+    fprintf(fSalida, "if (!%s) goto %s;\n",
+            (cond.nombre != NULL) ? cond.nombre : "0", desc->EtiquetaSalida);
+    GC_EmitirIndent(nivelBloque);
+    GC_Emitir("}\n");
+}
+
+void GC_FinMientras(void) {
+    DescriptorDeInstrControl *desc = TS_ObtenerDescriptorControl();
+    if (fSalida != NULL && desc != NULL) {
+        GC_EmitirIndent(nivelBloque);
+        fprintf(fSalida, "goto %s;\n", desc->EtiquetaEntrada);
+        GC_EmitirIndent(nivelBloque);
+        fprintf(fSalida, "%s: ;\n", desc->EtiquetaSalida);
+    }
+    TS_EliminaDescriptorControl();
+}
+
+void GC_InicioHacerHasta(void) {
+    char *etiqEntrada = etiqueta();
+    TS_InsertaDescriptorControl(etiqEntrada, NULL, NULL, NULL);
+
+    if (fSalida != NULL) {
+        GC_EmitirIndent(nivelBloque);
+        fprintf(fSalida, "%s: ;\n", etiqEntrada);
+    }
+
+    free(etiqEntrada);
+}
+
+void GC_FinHacerHasta(atributos cond) {
+    DescriptorDeInstrControl *desc = TS_ObtenerDescriptorControl();
+    if (fSalida != NULL && desc != NULL) {
+        GC_EmitirIndent(nivelBloque);
+        GC_Emitir("{\n");
+        GC_EmitirLineasIndentadas(cond.codigo, nivelBloque + 1);
+        GC_EmitirIndent(nivelBloque + 1);
+        fprintf(fSalida, "if (!%s) goto %s;\n",
+                (cond.nombre != NULL) ? cond.nombre : "0", desc->EtiquetaEntrada);
+        GC_EmitirIndent(nivelBloque);
+        GC_Emitir("}\n");
+    }
+    TS_EliminaDescriptorControl();
 }
