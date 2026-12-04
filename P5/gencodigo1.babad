@@ -1,0 +1,31 @@
+// Escribe la descomposición de un número entero en sus factores primos
+// Adaptación a BABAD de gencodigo1.c (sección 5.5 del guion)
+
+entero principal() {
+    inicio_variables
+        entero n, curr;
+    fin_variables
+
+    escribir "introduce numero: ";
+    leer n;
+    escribir n, " == ";
+    curr = 2;
+
+    mientras (curr <= n) {
+        inicio_variables
+            entero d;
+        fin_variables
+
+        d = n / curr;
+
+        si (d * curr == n) {
+            escribir "* ", curr, " ";
+            n = n / curr;
+        } sino {
+            curr = curr + 1;
+        }
+    }
+
+    escribir "\n";
+    devolver 0;
+}
