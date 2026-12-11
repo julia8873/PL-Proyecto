@@ -283,7 +283,7 @@ expresion
     | expresion OP_REL expresion
       { $$ = GC_ExpresionBinaria(GS_ComprobarOpRelacional($1, $3), $1, $2.cadena, $3); }
     | expresion OP_SUMRES expresion
-      { $$ = GC_ExpresionBinaria(GS_ComprobarOpAritmetico(0, $1, $3), $1, $2.cadena, $3); }
+      { $$ = GC_ExpresionBinaria(GS_ComprobarOpAritmetico(($2.atrib == 0) ? 3 : 4, $1, $3), $1, $2.cadena, $3); }
     | expresion OP_MULTDIV expresion
       { $$ = GC_ExpresionBinaria(GS_ComprobarOpAritmetico($2.atrib, $1, $3), $1, $2.cadena, $3); }
     | Variable_usar

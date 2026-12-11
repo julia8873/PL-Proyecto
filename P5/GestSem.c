@@ -355,26 +355,45 @@ atributos GS_ComprobarOpAritmetico(int op, atributos e1, atributos e2) {
         return GS_CrearAtributo(e1.tipo, 2, e1.tamDim1, e2.tamDim2);
     }
 
-    /* Operadores +, -, *, / (escalares o elemento a elemento en arrays/matrices) */
-    if (e1.tipo != e2.tipo || e1.tipoEstr != e2.tipoEstr ||
-        (e1.tipo != ENTERO && e1.tipo != FLOTANTE)) {
+    /* Operadores +, -, *, / : escalar-escalar, array-array (elemento a elemento),
+       array-escalar (a+x, a-x, a*x, a/x) y escalar-array (x+a, x*a).
+       Códigos de op: 0='*', 1='/', 3='+', 4='-'. */
+    if (e1.tipo != e2.tipo || (e1.tipo != ENTERO && e1.tipo != FLOTANTE)) {
         printf("[Línea %2d] *** Error semántico: los operadores aritméticos requieren operandos numéricos compatibles.\n",
                yylineno);
         return GS_CrearAtributo(DESCONOCIDO, 0, 0, 0);
     }
 
-    if (e1.tipoEstr == 1 && e1.tamDim1 > 0 && e2.tamDim1 > 0 && e1.tamDim1 != e2.tamDim1) {
-        printf("[Línea %2d] *** Error semántico: dimensiones incompatibles en operación entre arrays 1D ([%u] vs [%u]).\n",
-               yylineno, e1.tamDim1, e2.tamDim1);
-        return GS_CrearAtributo(DESCONOCIDO, 0, 0, 0);
-    }
-    if (e1.tipoEstr == 2 && e1.tamDim1 > 0 && e2.tamDim1 > 0 &&
-        (e1.tamDim1 != e2.tamDim1 || e1.tamDim2 != e2.tamDim2)) {
-        printf("[Línea %2d] *** Error semántico: dimensiones incompatibles en operación entre matrices 2D ([%ux%u] vs [%ux%u]).\n",
-               yylineno, e1.tamDim1, e1.tamDim2, e2.tamDim1, e2.tamDim2);
-        return GS_CrearAtributo(DESCONOCIDO, 0, 0, 0);
+    if (e1.tipoEstr != 0 && e2.tipoEstr != 0) {          /* array op array */
+        if (e1.tipoEstr != e2.tipoEstr) {
+            printf("[Línea %2d] *** Error semántico: los operadores aritméticos requieren operandos numéricos compatibles.\n",
+                   yylineno);
+            return GS_CrearAtributo(DESCONOCIDO, 0, 0, 0);
+        }
+        if (e1.tipoEstr == 1 && e1.tamDim1 > 0 && e2.tamDim1 > 0 && e1.tamDim1 != e2.tamDim1) {
+            printf("[Línea %2d] *** Error semántico: dimensiones incompatibles en operación entre arrays 1D ([%u] vs [%u]).\n",
+                   yylineno, e1.tamDim1, e2.tamDim1);
+            return GS_CrearAtributo(DESCONOCIDO, 0, 0, 0);
+        }
+        if (e1.tipoEstr == 2 && e1.tamDim1 > 0 && e2.tamDim1 > 0 &&
+            (e1.tamDim1 != e2.tamDim1 || e1.tamDim2 != e2.tamDim2)) {
+            printf("[Línea %2d] *** Error semántico: dimensiones incompatibles en operación entre matrices 2D ([%ux%u] vs [%ux%u]).\n",
+                   yylineno, e1.tamDim1, e1.tamDim2, e2.tamDim1, e2.tamDim2);
+            return GS_CrearAtributo(DESCONOCIDO, 0, 0, 0);
+        }
+        return GS_CrearAtributo(e1.tipo, e1.tipoEstr, e1.tamDim1, e1.tamDim2);
     }
 
+    if (e2.tipoEstr != 0) {                               /* escalar op array */
+        if (op == 1 || op == 4) {
+            printf("[Línea %2d] *** Error semántico: solo se permite 'valor + array' y 'valor * array' (no '-' ni '/').\n",
+                   yylineno);
+            return GS_CrearAtributo(DESCONOCIDO, 0, 0, 0);
+        }
+        return GS_CrearAtributo(e2.tipo, e2.tipoEstr, e2.tamDim1, e2.tamDim2);
+    }
+
+    /* array op escalar, o escalar op escalar: el resultado tiene la forma de e1 */
     return GS_CrearAtributo(e1.tipo, e1.tipoEstr, e1.tamDim1, e1.tamDim2);
 }
 
