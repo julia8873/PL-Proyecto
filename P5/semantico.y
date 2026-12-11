@@ -342,9 +342,9 @@ constante
 
 constante_array
     : LLAVE_IZQ fila_array LLAVE_DER
-      { $$ = $2; }
+      { $$ = GC_ConstanteArray($2); }
     | LLAVE_IZQ lista_filas LLAVE_DER
-      { $$ = $2; }
+      { $$ = GC_ConstanteArray($2); }
     ;
 
 fila_array
@@ -354,16 +354,16 @@ fila_array
 
 lista_expresiones
     : lista_expresiones COMA expresion
-      { $$ = GS_AnadirElemFilaArray($1, $3); }
+      { $$ = GC_AnadirElemFila(GS_AnadirElemFilaArray($1, $3), $1, $3); }
     | expresion
-      { $$ = GS_IniciarFilaArray($1); }
+      { $$ = GC_IniciarFila(GS_IniciarFilaArray($1), $1); }
     ;
 
 lista_filas
     : fila_array PUNTO_COMA fila_array
-      { $$ = GS_CombinarFilasArray($1, $3, 1); }
+      { $$ = GC_CombinarFilas(GS_CombinarFilasArray($1, $3, 1), $1, $3); }
     | lista_filas PUNTO_COMA fila_array
-      { $$ = GS_CombinarFilasArray($1, $3, 0); }
+      { $$ = GC_CombinarFilas(GS_CombinarFilasArray($1, $3, 0), $1, $3); }
     ;
 
 %%

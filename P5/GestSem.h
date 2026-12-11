@@ -125,4 +125,10 @@ void GC_FinMientras(void);
 void GC_InicioHacerHasta(void);
 void GC_FinHacerHasta(atributos cond);
 
+/* ---- Optativa 2: arrays 1D/2D (operaciones en dec_dat.c) ---- */
+atributos GC_IniciarFila(atributos res, atributos elem);
+atributos GC_AnadirElemFila(atributos res, atributos fila, atributos elem);
+atributos GC_CombinarFilas(atributos res, atributos f1, atributos f2);
+atributos GC_ConstanteArray(atributos lit);
+
 #endif

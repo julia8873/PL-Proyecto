@@ -503,9 +503,12 @@ atributos GS_FinLlamada(void) {
 ****************************************************************************** */
 
 FILE *fSalida = NULL;                  // Fichero donde se emite el código.
+static FILE *fPrincipal = NULL;        // Fichero de salida principal (salida.c).
 static unsigned int contTemporales = 0;
 static unsigned int contEtiquetas = 0;
 static int nivelBloque = 0;
+
+#define SEP_ELEM "\x01"                // Separador interno de elementos en agregados de array.
 
 static void GC_EmitirIndent(int nivel) {
     if (fSalida == NULL) return;
@@ -535,19 +538,178 @@ static const char *GC_Nombre(atributos a) {
     return (a.nombre != NULL) ? a.nombre : "0";
 }
 
-void GC_AbrirSalida(const char *nombreFichero) {
-    fSalida = fopen(nombreFichero, "w");
-    if (fSalida == NULL) {
-        fprintf(stderr, "Error: no se puede abrir el fichero de salida '%s'\n", nombreFichero);
-        exit(EXIT_FAILURE);
+/* Sufijo de las funciones de dec_dat.c según el tipo base. */
+static const char *GC_Sufijo(dtipo tipo) {
+    switch (tipo) {
+        case FLOTANTE: return "float";
+        case CARACTER: return "char";
+        default:       return "int";
     }
 }
 
-void GC_CerrarSalida(void) {
-    if (fSalida != NULL) {
-        fclose(fSalida);
-        fSalida = NULL;
+/* Nº total de elementos de un array (una matriz f x c se trata como f*c contiguos). */
+static unsigned int GC_NumElems(atributos a) {
+    if (a.tipoEstr == 1) return a.tamDim1;
+    if (a.tipoEstr == 2) return a.tamDim1 * a.tamDim2;
+    return 1;
+}
+
+/* Declaración C de un array con la forma de 'a': "int temp3[2][3];\n" */
+static char *GC_DeclArray(const char *nombre, atributos a) {
+    if (a.tipoEstr == 1) {
+        return GC_Formato("%s %s[%u];\n", GC_TipoC(a.tipo), nombre, a.tamDim1);
     }
+    return GC_Formato("%s %s[%u][%u];\n", GC_TipoC(a.tipo), nombre, a.tamDim1, a.tamDim2);
+}
+
+/* ------------------------------------------------------------------------------
+   dec_dat.c: funciones C que implementan las operaciones del tipo array (sec. 5.9).
+   Se escribe a partir de plantillas, sustituyendo $T (tipo C), $S (sufijo),
+   $F (formato printf) y $R (formato scanf).
+   ------------------------------------------------------------------------------ */
+
+static void GC_EmitirPlantilla(FILE *f, const char *pl, const char *T, const char *S,
+                               const char *F, const char *R) {
+    for (const char *p = pl; *p != '\0'; p++) {
+        if (p[0] == '$' && p[1] != '\0') {
+            const char *sust = NULL;
+            switch (p[1]) {
+                case 'T': sust = T; break;
+                case 'S': sust = S; break;
+                case 'F': sust = F; break;
+                case 'R': sust = R; break;
+            }
+            if (sust != NULL) {
+                fputs(sust, f);
+                p++;
+                continue;
+            }
+        }
+        fputc(*p, f);
+    }
+}
+
+static const char *PLANTILLA_ARITMETICA =
+    "/* Operaciones elemento a elemento: r = a op b */\n"
+    "void arr_op_$S($T *r, const $T *a, const $T *b, int n, char op) {\n"
+    "    int i;\n"
+    "    for (i = 0; i < n; i++) {\n"
+    "        switch (op) {\n"
+    "            case '+': r[i] = a[i] + b[i]; break;\n"
+    "            case '-': r[i] = a[i] - b[i]; break;\n"
+    "            case '*': r[i] = a[i] * b[i]; break;\n"
+    "            case '/': r[i] = a[i] / b[i]; break;\n"
+    "        }\n"
+    "    }\n"
+    "}\n\n"
+    "/* Array op escalar: r = a op x */\n"
+    "void arr_esc_$S($T *r, const $T *a, $T x, int n, char op) {\n"
+    "    int i;\n"
+    "    for (i = 0; i < n; i++) {\n"
+    "        switch (op) {\n"
+    "            case '+': r[i] = a[i] + x; break;\n"
+    "            case '-': r[i] = a[i] - x; break;\n"
+    "            case '*': r[i] = a[i] * x; break;\n"
+    "            case '/': r[i] = a[i] / x; break;\n"
+    "        }\n"
+    "    }\n"
+    "}\n\n"
+    "/* Escalar op array: r = x op a (solo + y *) */\n"
+    "void esc_arr_$S($T *r, $T x, const $T *a, int n, char op) {\n"
+    "    int i;\n"
+    "    for (i = 0; i < n; i++) {\n"
+    "        switch (op) {\n"
+    "            case '+': r[i] = x + a[i]; break;\n"
+    "            case '*': r[i] = x * a[i]; break;\n"
+    "        }\n"
+    "    }\n"
+    "}\n\n"
+    "/* Producto matricial: r[f x c] = a[f x k] ** b[k x c] */\n"
+    "void mat_prod_$S($T *r, const $T *a, const $T *b, int f, int k, int c) {\n"
+    "    int i, j, t;\n"
+    "    for (i = 0; i < f; i++) {\n"
+    "        for (j = 0; j < c; j++) {\n"
+    "            $T s = 0;\n"
+    "            for (t = 0; t < k; t++) s = s + a[i * k + t] * b[t * c + j];\n"
+    "            r[i * c + j] = s;\n"
+    "        }\n"
+    "    }\n"
+    "}\n\n";
+
+static const char *PLANTILLA_ES =
+    "/* Escritura con el formato de los agregados: {1, 2, 3} o {1, 2; 3, 4} (c == 0 -> 1D) */\n"
+    "void arr_escribir_$S(const $T *a, int f, int c) {\n"
+    "    int i, j;\n"
+    "    printf(\"{\");\n"
+    "    if (c == 0) {\n"
+    "        for (i = 0; i < f; i++) printf(i == 0 ? \"$F\" : \", $F\", a[i]);\n"
+    "    } else {\n"
+    "        for (i = 0; i < f; i++)\n"
+    "            for (j = 0; j < c; j++)\n"
+    "                printf(\"%s$F\", (i == 0 && j == 0) ? \"\" : (j == 0 ? \"; \" : \", \"), a[i * c + j]);\n"
+    "    }\n"
+    "    printf(\"}\");\n"
+    "}\n\n"
+    "/* Lectura de los n elementos de un array */\n"
+    "void arr_leer_$S($T *a, int n) {\n"
+    "    int i;\n"
+    "    for (i = 0; i < n; i++) scanf(\"$R\", &a[i]);\n"
+    "}\n\n";
+
+static void GC_EscribirDecDat(FILE *f) {
+    fputs("/* *****************************************************************************\n"
+          "*** dec_dat.c - Generado por el compilador BABAD (Práctica 5, optativa arrays)\n"
+          "*** Operaciones del tipo estructurado array 1D/2D. Todos los arrays se tratan\n"
+          "*** como n elementos contiguos (una matriz f x c tiene n = f*c).\n"
+          "***************************************************************************** */\n\n"
+          "#include <stdio.h>\n#include <string.h>\n\n"
+          "/* Igualdad de arrays (== y !=) */\n"
+          "int arr_iguales(const void *a, const void *b, size_t bytes) {\n"
+          "    return memcmp(a, b, bytes) == 0;\n"
+          "}\n\n", f);
+    GC_EmitirPlantilla(f, PLANTILLA_ARITMETICA, "int", "int", "%d", "%d");
+    GC_EmitirPlantilla(f, PLANTILLA_ARITMETICA, "float", "float", "%f", "%f");
+    GC_EmitirPlantilla(f, PLANTILLA_ES, "int", "int", "%d", "%d");
+    GC_EmitirPlantilla(f, PLANTILLA_ES, "float", "float", "%f", "%f");
+    GC_EmitirPlantilla(f, PLANTILLA_ES, "char", "char", "%c", " %c");
+}
+
+/* ------------------------------------------------------------------------------
+   Apertura/cierre: salida principal + dec_dat.c en el mismo directorio
+   ------------------------------------------------------------------------------ */
+
+void GC_AbrirSalida(const char *nombreFichero) {
+    fPrincipal = fopen(nombreFichero, "w");
+    if (fPrincipal == NULL) {
+        fprintf(stderr, "Error: no se puede abrir el fichero de salida '%s'\n", nombreFichero);
+        exit(EXIT_FAILURE);
+    }
+    fSalida = fPrincipal;
+
+    /* Directorio del fichero de salida: allí se crea dec_dat.c */
+    const char *barra = strrchr(nombreFichero, '/');
+    char *dir = (barra != NULL) ? GC_Formato("%.*s", (int)(barra - nombreFichero + 1), nombreFichero)
+                                : strdup("");
+
+    char *rutaDat = GC_Formato("%sdec_dat.c", dir);
+    FILE *fDat = fopen(rutaDat, "w");
+    if (fDat == NULL) {
+        fprintf(stderr, "Error: no se puede crear '%s'\n", rutaDat);
+        exit(EXIT_FAILURE);
+    }
+    GC_EscribirDecDat(fDat);
+    fclose(fDat);
+
+    free(dir);
+    free(rutaDat);
+}
+
+void GC_CerrarSalida(void) {
+    if (fPrincipal != NULL) {
+        fclose(fPrincipal);
+        fPrincipal = NULL;
+    }
+    fSalida = NULL;
 }
 
 void GC_Emitir(const char *codigo) {
@@ -636,7 +798,9 @@ static void GC_EmitirSentencia(const char *codigo, const char *linea) {
 void GC_InicioPrograma(void) {
     nivelBloque = 0;
     GC_Emitir("#include <stdio.h>\n");
-    GC_Emitir("#include <stdlib.h>\n\n");
+    GC_Emitir("#include <stdlib.h>\n");
+    GC_Emitir("#include <string.h>\n");
+    GC_Emitir("#include \"dec_dat.c\"\n\n");
 }
 
 void GC_InicioBloque(void) {
@@ -691,11 +855,61 @@ atributos GC_CrearConstante(dtipo tipo, const char *lexema) {
     return a;
 }
 
+/* Operación en la que interviene algún array: se traduce a una llamada de dec_dat.c */
+static atributos GC_ExpresionArray(atributos res, atributos e1, const char *op, atributos e2) {
+    char *tmp = temporal();
+    char *sent;
+
+    if (res.tipoEstr == 0) {
+        /* a == b / a != b entre arrays: resultado booleano */
+        sent = GC_Formato("int %s;\n%s = %sarr_iguales(%s, %s, sizeof(%s));\n",
+                          tmp, tmp, (strcmp(op, "!=") == 0) ? "!" : "",
+                          GC_Nombre(e1), GC_Nombre(e2), GC_Nombre(e1));
+    } else {
+        const char *T = GC_TipoC(res.tipo);
+        const char *S = GC_Sufijo(res.tipo);
+        char *decl = GC_DeclArray(tmp, res);
+        char *llamada;
+
+        if (strcmp(op, "**") == 0) {
+            llamada = GC_Formato("mat_prod_%s((%s *)%s, (%s *)%s, (%s *)%s, %u, %u, %u);\n",
+                                 S, T, tmp, T, GC_Nombre(e1), T, GC_Nombre(e2),
+                                 e1.tamDim1, e1.tamDim2, e2.tamDim2);
+        } else if (e1.tipoEstr != 0 && e2.tipoEstr != 0) {
+            llamada = GC_Formato("arr_op_%s((%s *)%s, (%s *)%s, (%s *)%s, %u, '%c');\n",
+                                 S, T, tmp, T, GC_Nombre(e1), T, GC_Nombre(e2),
+                                 GC_NumElems(res), op[0]);
+        } else if (e1.tipoEstr != 0) {
+            llamada = GC_Formato("arr_esc_%s((%s *)%s, (%s *)%s, %s, %u, '%c');\n",
+                                 S, T, tmp, T, GC_Nombre(e1), GC_Nombre(e2),
+                                 GC_NumElems(res), op[0]);
+        } else {
+            llamada = GC_Formato("esc_arr_%s((%s *)%s, %s, (%s *)%s, %u, '%c');\n",
+                                 S, T, tmp, GC_Nombre(e1), T, GC_Nombre(e2),
+                                 GC_NumElems(res), op[0]);
+        }
+        sent = GC_Concatenar(decl, llamada);
+        free(decl);
+        free(llamada);
+    }
+
+    char *prev = GC_Concatenar(e1.codigo, e2.codigo);
+    res.codigo = GC_Concatenar(prev, sent);
+    res.nombre = tmp;
+    free(prev);
+    free(sent);
+    return res;
+}
+
 atributos GC_ExpresionBinaria(atributos res, atributos e1, const char *op, atributos e2) {
-    if (res.tipo == DESCONOCIDO || res.tipoEstr != 0) {
+    if (res.tipo == DESCONOCIDO) {
         return res;
     }
     const char *oper = (op != NULL) ? op : "";
+
+    if (e1.tipoEstr != 0 || e2.tipoEstr != 0) {
+        return GC_ExpresionArray(res, e1, oper, e2);
+    }
 
     char *tmp = temporal();
     char *sent = GC_Formato("%s %s;\n%s = %s %s %s;\n", GC_TipoC(res.tipo), tmp, tmp,
@@ -726,16 +940,75 @@ atributos GC_ExpresionUnaria(atributos res, const char *op, atributos e) {
     return res;
 }
 
+/* ---- Agregados de array: {e1, e2, ...} y {a, b; c, d} ----
+   Mientras se reconocen, 'nombre' guarda la lista de elementos separada por SEP_ELEM
+   y 'codigo' el código que calcula cada elemento. GC_ConstanteArray crea el temporal. */
+
+atributos GC_IniciarFila(atributos res, atributos elem) {
+    res.nombre = strdup(GC_Nombre(elem));
+    res.codigo = strdup((elem.codigo != NULL) ? elem.codigo : "");
+    return res;
+}
+
+atributos GC_AnadirElemFila(atributos res, atributos fila, atributos elem) {
+    char *aux = GC_Concatenar(fila.nombre, SEP_ELEM);
+    res.nombre = GC_Concatenar(aux, GC_Nombre(elem));
+    res.codigo = GC_Concatenar(fila.codigo, elem.codigo);
+    free(aux);
+    return res;
+}
+
+atributos GC_CombinarFilas(atributos res, atributos f1, atributos f2) {
+    char *aux = GC_Concatenar(f1.nombre, SEP_ELEM);
+    res.nombre = GC_Concatenar(aux, f2.nombre);
+    res.codigo = GC_Concatenar(f1.codigo, f2.codigo);
+    free(aux);
+    return res;
+}
+
+atributos GC_ConstanteArray(atributos lit) {
+    if (lit.tipo == DESCONOCIDO || lit.tipoEstr == 0 || lit.nombre == NULL) {
+        return lit;
+    }
+
+    char *tmp = temporal();
+    char *codigo = GC_Concatenar(lit.codigo, NULL);
+    char *decl = GC_DeclArray(tmp, lit);
+    char *aux = GC_Concatenar(codigo, decl);
+    free(codigo);
+    free(decl);
+    codigo = aux;
+
+    char *elems = strdup(lit.nombre);
+    unsigned int k = 0;
+    for (char *e = strtok(elems, SEP_ELEM); e != NULL; e = strtok(NULL, SEP_ELEM), k++) {
+        char *asig = (lit.tipoEstr == 1)
+            ? GC_Formato("%s[%u] = %s;\n", tmp, k, e)
+            : GC_Formato("%s[%u][%u] = %s;\n", tmp, k / lit.tamDim2, k % lit.tamDim2, e);
+        aux = GC_Concatenar(codigo, asig);
+        free(codigo);
+        free(asig);
+        codigo = aux;
+    }
+    free(elems);
+
+    lit.nombre = tmp;
+    lit.codigo = codigo;
+    return lit;
+}
+
 /* ------------------------------------------------------------------------------
    Sentencias simples
    ------------------------------------------------------------------------------ */
 
 void GC_Asignacion(atributos izq, atributos der) {
     if (fSalida == NULL || izq.tipo == DESCONOCIDO || der.tipo == DESCONOCIDO) return;
-    if (izq.tipoEstr != 0 || der.tipoEstr != 0) return;
+    if (izq.tipoEstr != der.tipoEstr) return;
 
     char *codigo = GC_Concatenar(izq.codigo, der.codigo);
-    char *linea = GC_Formato("%s = %s;\n", GC_Nombre(izq), GC_Nombre(der));
+    char *linea = (izq.tipoEstr != 0)
+        ? GC_Formato("memcpy(%s, %s, sizeof(%s));\n", GC_Nombre(izq), GC_Nombre(der), GC_Nombre(izq))
+        : GC_Formato("%s = %s;\n", GC_Nombre(izq), GC_Nombre(der));
     GC_EmitirSentencia(codigo, linea);
     free(codigo);
     free(linea);
@@ -750,18 +1023,33 @@ void GC_IncDec(const char *op, atributos var) {
 }
 
 void GC_LeerVariable(atributos var) {
-    if (fSalida == NULL || var.tipo == DESCONOCIDO || var.tipoEstr != 0) return;
+    if (fSalida == NULL || var.tipo == DESCONOCIDO) return;
 
-    const char *fmt = (var.tipo == CARACTER) ? " %c" : GC_FormatoC(var.tipo);
-    char *linea = GC_Formato("scanf(\"%s\", &%s);\n", fmt, GC_Nombre(var));
+    char *linea;
+    if (var.tipoEstr != 0) {
+        linea = GC_Formato("arr_leer_%s((%s *)%s, %u);\n", GC_Sufijo(var.tipo),
+                           GC_TipoC(var.tipo), GC_Nombre(var), GC_NumElems(var));
+    } else {
+        const char *fmt = (var.tipo == CARACTER) ? " %c" : GC_FormatoC(var.tipo);
+        linea = GC_Formato("scanf(\"%s\", &%s);\n", fmt, GC_Nombre(var));
+    }
     GC_EmitirSentencia(var.codigo, linea);
     free(linea);
 }
 
 void GC_EscribirExpresion(atributos expr) {
-    if (fSalida == NULL || expr.tipo == DESCONOCIDO || expr.tipoEstr != 0) return;
+    if (fSalida == NULL || expr.tipo == DESCONOCIDO) return;
 
-    char *linea = GC_Formato("printf(\"%s\", %s);\n", GC_FormatoC(expr.tipo), GC_Nombre(expr));
+    char *linea;
+    if (expr.tipoEstr == 1) {
+        linea = GC_Formato("arr_escribir_%s((%s *)%s, %u, 0);\n", GC_Sufijo(expr.tipo),
+                           GC_TipoC(expr.tipo), GC_Nombre(expr), expr.tamDim1);
+    } else if (expr.tipoEstr == 2) {
+        linea = GC_Formato("arr_escribir_%s((%s *)%s, %u, %u);\n", GC_Sufijo(expr.tipo),
+                           GC_TipoC(expr.tipo), GC_Nombre(expr), expr.tamDim1, expr.tamDim2);
+    } else {
+        linea = GC_Formato("printf(\"%s\", %s);\n", GC_FormatoC(expr.tipo), GC_Nombre(expr));
+    }
     GC_EmitirSentencia(expr.codigo, linea);
     free(linea);
 }

@@ -1,0 +1,70 @@
+// Prueba de generación de código para ARRAYS 1D/2D (optativa 2 de la P5)
+// Agregados, acceso a elementos, operaciones elemento a elemento, array-escalar,
+// producto matricial (**), igualdad, lectura y escritura de arrays.
+
+entero principal()
+{
+    inicio_variables
+        entero a[3], b[3], c[3], i;
+        real m1[2][3], m2[3][2], p[2][2];
+        entero id[2][2], k[2][2];
+        booleano iguales;
+        caracter letras[4];
+    fin_variables
+
+    a = {1, 2, 3};
+    b = {10, 20, 30};
+    escribir "a = ", a, "   b = ", b, "\n";
+
+    /* Elemento a elemento */
+    c = a + b;      escribir "a + b     = ", c, "\n";
+    c = b - a;      escribir "b - a     = ", c, "\n";
+    c = a * b;      escribir "a * b     = ", c, "\n";
+    c = b / a;      escribir "b / a     = ", c, "\n";
+
+    /* Array y escalar */
+    c = a * 2 + 1;  escribir "a * 2 + 1 = ", c, "\n";
+    c = 10 + a;     escribir "10 + a    = ", c, "\n";
+    c = 3 * a;      escribir "3 * a     = ", c, "\n";
+    c = b - 5;      escribir "b - 5     = ", c, "\n";
+    c = b / 10;     escribir "b / 10    = ", c, "\n";
+
+    /* Agregado dentro de una expresión, con elementos calculados */
+    i = 4;
+    c = {i, i * 2, a[2] + 1} + a;
+    escribir "{4,8,4} + a = ", c, "\n";
+
+    /* Acceso a elementos en un bucle */
+    i = 0;
+    mientras (i < 3) {
+        c[i] = a[i] * a[i];
+        ++i;
+    }
+    escribir "cuadrados = ", c, "\n";
+
+    /* Producto matricial */
+    m1 = {1.0, 2.0, 3.0; 4.0, 5.0, 6.0};
+    m2 = {1.0, 0.0; 0.0, 1.0; 1.0, 1.0};
+    p = m1 ** m2;
+    escribir "m1 ** m2 = ", p, "\n";
+    p[1][0] = p[0][0] + p[1][1];
+    escribir "p tras p[1][0] = p[0][0] + p[1][1]: ", p, "\n";
+    escribir "fila 1 de m1 = ", m1[1], "\n";
+
+    /* Igualdad de arrays */
+    id = {1, 0; 0, 1};
+    k = id * 5;
+    iguales = k == id * 5;
+    escribir "k == id * 5 -> ", iguales, "\n";
+    iguales = a != b;
+    escribir "a != b      -> ", iguales, "\n";
+
+    /* Arrays de caracteres y lectura de un array completo */
+    letras = {'h', 'o', 'l', 'a'};
+    escribir "letras = ", letras, "\n";
+    escribir "introduce 3 enteros: ";
+    leer a;
+    escribir "a leido = ", a, " ; a * a = ", a * a, "\n";
+
+    devolver 0;
+}
