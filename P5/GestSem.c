@@ -6,6 +6,7 @@
 ******************************************************************************* */
 
 #include "GestSem.h"
+#include <stdarg.h>
 
 #define MAX_PILA_SUBPROG  64
 #define MAX_PILA_LLAMADAS 64
@@ -501,7 +502,7 @@ atributos GS_FinLlamada(void) {
 *** GENERACIÓN DE CÓDIGO INTERMEDIO - Práctica 5
 ****************************************************************************** */
 
-FILE *fSalida = NULL;
+FILE *fSalida = NULL;                  // Fichero donde se emite el código.
 static unsigned int contTemporales = 0;
 static unsigned int contEtiquetas = 0;
 static int nivelBloque = 0;
@@ -511,6 +512,27 @@ static void GC_EmitirIndent(int nivel) {
     for (int i = 0; i < nivel; i++) {
         fputs("    ", fSalida);
     }
+}
+
+/* sprintf que devuelve una cadena nueva en memoria dinámica. */
+static char *GC_Formato(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    int len = vsnprintf(NULL, 0, fmt, ap);
+    va_end(ap);
+    char *res = (char *)malloc((size_t)len + 1);
+    if (res == NULL) {
+        fprintf(stderr, "Error: sin memoria al generar código intermedio.\n");
+        exit(EXIT_FAILURE);
+    }
+    va_start(ap, fmt);
+    vsnprintf(res, (size_t)len + 1, fmt, ap);
+    va_end(ap);
+    return res;
+}
+
+static const char *GC_Nombre(atributos a) {
+    return (a.nombre != NULL) ? a.nombre : "0";
 }
 
 void GC_AbrirSalida(const char *nombreFichero) {
@@ -580,6 +602,37 @@ char *GC_Concatenar(const char *s1, const char *s2) {
     return res;
 }
 
+static void GC_EmitirLineasIndentadas(const char *codigo, int nivel) {
+    if (fSalida == NULL || codigo == NULL || codigo[0] == '\0') return;
+    const char *p = codigo;
+    while (*p != '\0') {
+        GC_EmitirIndent(nivel);
+        const char *nl = strchr(p, '\n');
+        if (nl != NULL) {
+            fwrite(p, 1, (size_t)(nl - p + 1), fSalida);
+            p = nl + 1;
+        } else {
+            fprintf(fSalida, "%s\n", p);
+            break;
+        }
+    }
+}
+
+/* Emite "{ <codigo> <linea> }" como traducción de una sentencia (sec. 5.7.1). */
+static void GC_EmitirSentencia(const char *codigo, const char *linea) {
+    if (fSalida == NULL) return;
+    GC_EmitirIndent(nivelBloque);
+    GC_Emitir("{\n");
+    GC_EmitirLineasIndentadas(codigo, nivelBloque + 1);
+    GC_EmitirLineasIndentadas(linea, nivelBloque + 1);
+    GC_EmitirIndent(nivelBloque);
+    GC_Emitir("}\n");
+}
+
+/* ------------------------------------------------------------------------------
+   Estructura del programa y bloques
+   ------------------------------------------------------------------------------ */
+
 void GC_InicioPrograma(void) {
     nivelBloque = 0;
     GC_Emitir("#include <stdio.h>\n");
@@ -588,6 +641,7 @@ void GC_InicioPrograma(void) {
 
 void GC_InicioBloque(void) {
     nivelBloque++;
+    /* El bloque de 'principal' no se abre aquí: su '{' es el de main(). */
     if (nivelBloque > 1) {
         GC_EmitirIndent(nivelBloque - 1);
         GC_Emitir("{\n");
@@ -626,6 +680,10 @@ void GC_DeclararVariable(const char *nombre, dtipo tipo, unsigned int tipoEstr,
     }
 }
 
+/* ------------------------------------------------------------------------------
+   Expresiones
+   ------------------------------------------------------------------------------ */
+
 atributos GC_CrearConstante(dtipo tipo, const char *lexema) {
     atributos a = GS_CrearAtributo(tipo, 0, 0, 0);
     a.nombre = (lexema != NULL) ? strdup(lexema) : strdup("");
@@ -637,16 +695,11 @@ atributos GC_ExpresionBinaria(atributos res, atributos e1, const char *op, atrib
     if (res.tipo == DESCONOCIDO || res.tipoEstr != 0) {
         return res;
     }
-
-    char *tmp = temporal();
-    const char *tipoC = GC_TipoC(res.tipo);
-    const char *n1 = (e1.nombre != NULL) ? e1.nombre : "";
-    const char *n2 = (e2.nombre != NULL) ? e2.nombre : "";
     const char *oper = (op != NULL) ? op : "";
 
-    size_t lenSent = strlen(tipoC) + strlen(tmp) * 2 + strlen(n1) + strlen(oper) + strlen(n2) + 20;
-    char *sent = (char *)malloc(lenSent);
-    snprintf(sent, lenSent, "%s %s;\n%s = %s %s %s;\n", tipoC, tmp, tmp, n1, oper, n2);
+    char *tmp = temporal();
+    char *sent = GC_Formato("%s %s;\n%s = %s %s %s;\n", GC_TipoC(res.tipo), tmp, tmp,
+                            GC_Nombre(e1), oper, GC_Nombre(e2));
 
     char *prev = GC_Concatenar(e1.codigo, e2.codigo);
     res.codigo = GC_Concatenar(prev, sent);
@@ -663,13 +716,8 @@ atributos GC_ExpresionUnaria(atributos res, const char *op, atributos e) {
     }
 
     char *tmp = temporal();
-    const char *tipoC = GC_TipoC(res.tipo);
-    const char *ne = (e.nombre != NULL) ? e.nombre : "";
-    const char *oper = (op != NULL) ? op : "";
-
-    size_t lenSent = strlen(tipoC) + strlen(tmp) * 2 + strlen(oper) + strlen(ne) + 18;
-    char *sent = (char *)malloc(lenSent);
-    snprintf(sent, lenSent, "%s %s;\n%s = %s%s;\n", tipoC, tmp, tmp, oper, ne);
+    char *sent = GC_Formato("%s %s;\n%s = %s%s;\n", GC_TipoC(res.tipo), tmp, tmp,
+                            (op != NULL) ? op : "", GC_Nombre(e));
 
     res.codigo = GC_Concatenar(e.codigo, sent);
     res.nombre = tmp;
@@ -678,78 +726,44 @@ atributos GC_ExpresionUnaria(atributos res, const char *op, atributos e) {
     return res;
 }
 
-static void GC_EmitirLineasIndentadas(const char *codigo, int nivel) {
-    if (fSalida == NULL || codigo == NULL || codigo[0] == '\0') return;
-    const char *p = codigo;
-    while (*p != '\0') {
-        GC_EmitirIndent(nivel);
-        const char *nl = strchr(p, '\n');
-        if (nl != NULL) {
-            fwrite(p, 1, (size_t)(nl - p + 1), fSalida);
-            p = nl + 1;
-        } else {
-            fprintf(fSalida, "%s\n", p);
-            break;
-        }
-    }
-}
+/* ------------------------------------------------------------------------------
+   Sentencias simples
+   ------------------------------------------------------------------------------ */
 
 void GC_Asignacion(atributos izq, atributos der) {
     if (fSalida == NULL || izq.tipo == DESCONOCIDO || der.tipo == DESCONOCIDO) return;
     if (izq.tipoEstr != 0 || der.tipoEstr != 0) return;
 
-    GC_EmitirIndent(nivelBloque);
-    GC_Emitir("{\n");
-    GC_EmitirLineasIndentadas(izq.codigo, nivelBloque + 1);
-    GC_EmitirLineasIndentadas(der.codigo, nivelBloque + 1);
-    GC_EmitirIndent(nivelBloque + 1);
-    fprintf(fSalida, "%s = %s;\n",
-            (izq.nombre != NULL) ? izq.nombre : "",
-            (der.nombre != NULL) ? der.nombre : "");
-    GC_EmitirIndent(nivelBloque);
-    GC_Emitir("}\n");
+    char *codigo = GC_Concatenar(izq.codigo, der.codigo);
+    char *linea = GC_Formato("%s = %s;\n", GC_Nombre(izq), GC_Nombre(der));
+    GC_EmitirSentencia(codigo, linea);
+    free(codigo);
+    free(linea);
 }
 
 void GC_IncDec(const char *op, atributos var) {
     if (fSalida == NULL || var.tipo == DESCONOCIDO || var.tipoEstr != 0) return;
 
-    GC_EmitirIndent(nivelBloque);
-    GC_Emitir("{\n");
-    GC_EmitirLineasIndentadas(var.codigo, nivelBloque + 1);
-    GC_EmitirIndent(nivelBloque + 1);
-    fprintf(fSalida, "%s%s;\n",
-            (op != NULL) ? op : "",
-            (var.nombre != NULL) ? var.nombre : "");
-    GC_EmitirIndent(nivelBloque);
-    GC_Emitir("}\n");
+    char *linea = GC_Formato("%s%s;\n", (op != NULL) ? op : "", GC_Nombre(var));
+    GC_EmitirSentencia(var.codigo, linea);
+    free(linea);
 }
 
 void GC_LeerVariable(atributos var) {
     if (fSalida == NULL || var.tipo == DESCONOCIDO || var.tipoEstr != 0) return;
 
     const char *fmt = (var.tipo == CARACTER) ? " %c" : GC_FormatoC(var.tipo);
-    GC_EmitirIndent(nivelBloque);
-    GC_Emitir("{\n");
-    GC_EmitirLineasIndentadas(var.codigo, nivelBloque + 1);
-    GC_EmitirIndent(nivelBloque + 1);
-    fprintf(fSalida, "scanf(\"%s\", &%s);\n", fmt,
-            (var.nombre != NULL) ? var.nombre : "");
-    GC_EmitirIndent(nivelBloque);
-    GC_Emitir("}\n");
+    char *linea = GC_Formato("scanf(\"%s\", &%s);\n", fmt, GC_Nombre(var));
+    GC_EmitirSentencia(var.codigo, linea);
+    free(linea);
 }
 
 void GC_EscribirExpresion(atributos expr) {
     if (fSalida == NULL || expr.tipo == DESCONOCIDO || expr.tipoEstr != 0) return;
 
-    GC_EmitirIndent(nivelBloque);
-    GC_Emitir("{\n");
-    GC_EmitirLineasIndentadas(expr.codigo, nivelBloque + 1);
-    GC_EmitirIndent(nivelBloque + 1);
-    fprintf(fSalida, "printf(\"%s\", %s);\n",
-            GC_FormatoC(expr.tipo),
-            (expr.nombre != NULL) ? expr.nombre : "");
-    GC_EmitirIndent(nivelBloque);
-    GC_Emitir("}\n");
+    char *linea = GC_Formato("printf(\"%s\", %s);\n", GC_FormatoC(expr.tipo), GC_Nombre(expr));
+    GC_EmitirSentencia(expr.codigo, linea);
+    free(linea);
 }
 
 void GC_EscribirCadena(const char *cadena) {
@@ -762,14 +776,14 @@ void GC_EscribirCadena(const char *cadena) {
 void GC_Devolver(atributos expr) {
     if (fSalida == NULL || expr.tipo == DESCONOCIDO || expr.tipoEstr != 0) return;
 
-    GC_EmitirIndent(nivelBloque);
-    GC_Emitir("{\n");
-    GC_EmitirLineasIndentadas(expr.codigo, nivelBloque + 1);
-    GC_EmitirIndent(nivelBloque + 1);
-    fprintf(fSalida, "return %s;\n", (expr.nombre != NULL) ? expr.nombre : "0");
-    GC_EmitirIndent(nivelBloque);
-    GC_Emitir("}\n");
+    char *linea = GC_Formato("return %s;\n", GC_Nombre(expr));
+    GC_EmitirSentencia(expr.codigo, linea);
+    free(linea);
 }
+
+/* ------------------------------------------------------------------------------
+   Estructuras de control (sec. 5.8)
+   ------------------------------------------------------------------------------ */
 
 void GC_InicioSi(atributos cond) {
     char *etiqElse = etiqueta();
