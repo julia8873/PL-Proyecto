@@ -32,4 +32,4 @@ lex.yy.c: lexico.l semantico.tab.h
 comp: analizador
 
 clean:
-	rm -f analizador *.o lex.yy.c semantico.tab.c semantico.tab.h semantico.output
+	rm -f analizador *.o lex.yy.c semantico.tab.c semantico.tab.h semantico.output salida.c dec_fun.c dec_dat.c

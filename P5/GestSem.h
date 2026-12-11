@@ -125,4 +125,18 @@ void GC_FinMientras(void);
 void GC_InicioHacerHasta(void);
 void GC_FinHacerHasta(atributos cond);
 
+/* ---- Optativa 1: subprogramas (se generan en dec_fun.c) ---- */
+void GC_InicioSubprograma(const char *nombre, dtipo tipoRetorno);
+void GC_FinSubprograma(void);
+void GC_InicioLlamada(void);
+void GC_ArgumentoLlamada(atributos arg);
+atributos GC_FinLlamada(atributos res, const char *nombre);
+void GC_SentenciaLlamada(atributos llamada);
+
+/* ---- Optativa 2: arrays 1D/2D (operaciones en dec_dat.c) ---- */
+atributos GC_IniciarFila(atributos res, atributos elem);
+atributos GC_AnadirElemFila(atributos res, atributos fila, atributos elem);
+atributos GC_CombinarFilas(atributos res, atributos f1, atributos f2);
+atributos GC_ConstanteArray(atributos lit);
+
 #endif

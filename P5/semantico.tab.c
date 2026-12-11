@@ -588,15 +588,15 @@ static const yytype_int8 yytranslate[] =
 static const yytype_int16 yyrline[] =
 {
        0,    74,    74,    78,    84,    86,    84,    92,    93,    97,
-     106,   107,   111,   112,   116,   116,   117,   121,   126,   129,
-     135,   137,   139,   148,   148,   154,   155,   159,   160,   164,
-     166,   174,   175,   179,   180,   181,   182,   183,   184,   185,
-     186,   187,   188,   189,   193,   199,   205,   211,   213,   213,
-     218,   219,   218,   226,   230,   234,   240,   240,   246,   248,
-     253,   254,   258,   260,   269,   271,   273,   275,   277,   279,
-     281,   283,   285,   287,   289,   291,   293,   295,   300,   302,
-     304,   309,   309,   315,   316,   320,   322,   331,   333,   335,
-     337,   339,   344,   346,   351,   356,   358,   363,   365
+     107,   108,   112,   113,   117,   117,   118,   122,   127,   130,
+     136,   138,   140,   149,   149,   156,   157,   161,   162,   166,
+     168,   176,   177,   181,   182,   183,   184,   185,   186,   187,
+     188,   189,   190,   192,   196,   202,   208,   214,   216,   216,
+     221,   222,   221,   229,   233,   237,   243,   243,   249,   251,
+     256,   257,   261,   263,   272,   274,   276,   278,   280,   282,
+     284,   286,   288,   290,   292,   294,   296,   298,   303,   305,
+     307,   312,   312,   318,   319,   323,   326,   336,   338,   340,
+     342,   344,   349,   351,   356,   361,   363,   368,   370
 };
 #endif
 
@@ -1596,374 +1596,384 @@ yyreduce:
 
   case 9: /* Declar_subprog: Cabecera_subprog bloque  */
 #line 98 "semantico.y"
-      { GS_FinSubprograma(); }
-#line 1601 "semantico.tab.c"
+      { GS_FinSubprograma();
+        GC_FinSubprograma(); }
+#line 1602 "semantico.tab.c"
     break;
 
   case 14: /* $@3: %empty  */
-#line 116 "semantico.y"
+#line 117 "semantico.y"
                 { GS_EstablecerTipoTmp(yyvsp[0].tipo); }
-#line 1607 "semantico.tab.c"
+#line 1608 "semantico.tab.c"
     break;
 
   case 17: /* Tipo_dato: TIPO_DATO  */
-#line 122 "semantico.y"
+#line 123 "semantico.y"
       { yyval = GS_CrearAtributo(GS_ConvertirTipo(yyvsp[0].atrib), 0, 0, 0); }
-#line 1613 "semantico.tab.c"
+#line 1614 "semantico.tab.c"
     break;
 
   case 18: /* Lista_identificadores: Lista_identificadores COMA Variable_declar  */
-#line 127 "semantico.y"
+#line 128 "semantico.y"
       { GS_DeclararVariable(yyvsp[0].cadena, yyvsp[0].tipoEstr, yyvsp[0].tamDim1, yyvsp[0].tamDim2);
         GC_DeclararVariable(yyvsp[0].cadena, (dtipo)tipoTmp, yyvsp[0].tipoEstr, yyvsp[0].tamDim1, yyvsp[0].tamDim2); }
-#line 1620 "semantico.tab.c"
+#line 1621 "semantico.tab.c"
     break;
 
   case 19: /* Lista_identificadores: Variable_declar  */
-#line 130 "semantico.y"
+#line 131 "semantico.y"
       { GS_DeclararVariable(yyvsp[0].cadena, yyvsp[0].tipoEstr, yyvsp[0].tamDim1, yyvsp[0].tamDim2);
         GC_DeclararVariable(yyvsp[0].cadena, (dtipo)tipoTmp, yyvsp[0].tipoEstr, yyvsp[0].tamDim1, yyvsp[0].tamDim2); }
-#line 1627 "semantico.tab.c"
+#line 1628 "semantico.tab.c"
     break;
 
   case 20: /* Variable_declar: IDENT  */
-#line 136 "semantico.y"
+#line 137 "semantico.y"
       { yyval = GS_CrearAtributo(NO_ASIGNADO, 0, 0, 0); yyval.cadena = yyvsp[0].cadena; }
-#line 1633 "semantico.tab.c"
+#line 1634 "semantico.tab.c"
     break;
 
   case 21: /* Variable_declar: IDENT CORCH_IZQ CTE_ENTERA CORCH_DER  */
-#line 138 "semantico.y"
+#line 139 "semantico.y"
       { yyval = GS_CrearAtributo(NO_ASIGNADO, 1, (unsigned int)yyvsp[-1].atrib, 0); yyval.cadena = yyvsp[-3].cadena; }
-#line 1639 "semantico.tab.c"
+#line 1640 "semantico.tab.c"
     break;
 
   case 22: /* Variable_declar: IDENT CORCH_IZQ CTE_ENTERA CORCH_DER CORCH_IZQ CTE_ENTERA CORCH_DER  */
-#line 140 "semantico.y"
+#line 141 "semantico.y"
       { yyval = GS_CrearAtributo(NO_ASIGNADO, 2, (unsigned int)yyvsp[-4].atrib, (unsigned int)yyvsp[-1].atrib); yyval.cadena = yyvsp[-6].cadena; }
-#line 1645 "semantico.tab.c"
+#line 1646 "semantico.tab.c"
     break;
 
   case 23: /* $@4: %empty  */
-#line 148 "semantico.y"
+#line 149 "semantico.y"
                               { GS_InicioSubprograma(yyvsp[-1].cadena, yyvsp[-2].tipo); }
-#line 1651 "semantico.tab.c"
+#line 1652 "semantico.tab.c"
     break;
 
   case 24: /* Cabecera_subprog: Tipo_dato IDENT PAR_IZQ $@4 Lista_parametros_opt PAR_DER  */
-#line 150 "semantico.y"
-      { GS_FinCabeceraSubprograma(); }
-#line 1657 "semantico.tab.c"
+#line 151 "semantico.y"
+      { GS_FinCabeceraSubprograma();
+        GC_InicioSubprograma(yyvsp[-4].cadena, yyvsp[-5].tipo); }
+#line 1659 "semantico.tab.c"
     break;
 
   case 29: /* Parametro: Tipo_dato Variable_declar  */
-#line 165 "semantico.y"
+#line 167 "semantico.y"
       { GS_DeclararParametro(yyvsp[0].cadena, yyvsp[-1].tipo, yyvsp[0].tipoEstr, yyvsp[0].tamDim1, yyvsp[0].tamDim2); }
-#line 1663 "semantico.tab.c"
+#line 1665 "semantico.tab.c"
+    break;
+
+  case 42: /* Sentencia: llamada_funcion PUNTO_COMA  */
+#line 191 "semantico.y"
+      { GC_SentenciaLlamada(yyvsp[-1]); }
+#line 1671 "semantico.tab.c"
     break;
 
   case 44: /* sentencia_asignacion: Variable_usar OP_ASSIGN expresion PUNTO_COMA  */
-#line 194 "semantico.y"
+#line 197 "semantico.y"
       { GS_ComprobarAsignacion(yyvsp[-3], yyvsp[-1]);
         GC_Asignacion(yyvsp[-3], yyvsp[-1]); }
-#line 1670 "semantico.tab.c"
+#line 1678 "semantico.tab.c"
     break;
 
   case 45: /* sentencia_incdec: OP_UNARIO Variable_usar PUNTO_COMA  */
-#line 200 "semantico.y"
+#line 203 "semantico.y"
       { GS_ComprobarOpUnario(yyvsp[-2].atrib, yyvsp[-1]);
         GC_IncDec(yyvsp[-2].cadena, yyvsp[-1]); }
-#line 1677 "semantico.tab.c"
+#line 1685 "semantico.tab.c"
     break;
 
   case 46: /* cabecera_si: SI PAR_IZQ expresion PAR_DER  */
-#line 206 "semantico.y"
+#line 209 "semantico.y"
       { GS_ComprobarCondicion(yyvsp[-1]);
         GC_InicioSi(yyvsp[-1]); }
-#line 1684 "semantico.tab.c"
+#line 1692 "semantico.tab.c"
     break;
 
   case 47: /* sentencia_si: cabecera_si Sentencia  */
-#line 212 "semantico.y"
+#line 215 "semantico.y"
       { GC_FinSiSinSino(); }
-#line 1690 "semantico.tab.c"
+#line 1698 "semantico.tab.c"
     break;
 
   case 48: /* $@5: %empty  */
-#line 213 "semantico.y"
+#line 216 "semantico.y"
                                  { GC_InicioSino(); }
-#line 1696 "semantico.tab.c"
+#line 1704 "semantico.tab.c"
     break;
 
   case 49: /* sentencia_si: cabecera_si Sentencia SINO $@5 Sentencia  */
-#line 214 "semantico.y"
+#line 217 "semantico.y"
       { GC_FinSiConSino(); }
-#line 1702 "semantico.tab.c"
+#line 1710 "semantico.tab.c"
     break;
 
   case 50: /* $@6: %empty  */
-#line 218 "semantico.y"
+#line 221 "semantico.y"
                { GC_InicioMientras(); }
-#line 1708 "semantico.tab.c"
+#line 1716 "semantico.tab.c"
     break;
 
   case 51: /* $@7: %empty  */
-#line 219 "semantico.y"
+#line 222 "semantico.y"
       { GS_ComprobarCondicion(yyvsp[-1]);
         GC_CondicionMientras(yyvsp[-1]); }
-#line 1715 "semantico.tab.c"
+#line 1723 "semantico.tab.c"
     break;
 
   case 52: /* sentencia_mientras: MIENTRAS $@6 PAR_IZQ expresion PAR_DER $@7 Sentencia  */
-#line 222 "semantico.y"
+#line 225 "semantico.y"
       { GC_FinMientras(); }
-#line 1721 "semantico.tab.c"
+#line 1729 "semantico.tab.c"
     break;
 
   case 55: /* sentencia_devolver: DEVOLVER expresion PUNTO_COMA  */
-#line 235 "semantico.y"
+#line 238 "semantico.y"
       { GS_ComprobarDevolver(yyvsp[-1]);
         GC_Devolver(yyvsp[-1]); }
-#line 1728 "semantico.tab.c"
+#line 1736 "semantico.tab.c"
     break;
 
   case 56: /* $@8: %empty  */
-#line 240 "semantico.y"
+#line 243 "semantico.y"
             { GC_InicioHacerHasta(); }
-#line 1734 "semantico.tab.c"
+#line 1742 "semantico.tab.c"
     break;
 
   case 57: /* sentencia_hacer_hasta: HACER $@8 bloque HASTA PAR_IZQ expresion PAR_DER PUNTO_COMA  */
-#line 241 "semantico.y"
+#line 244 "semantico.y"
       { GS_ComprobarCondicion(yyvsp[-2]);
         GC_FinHacerHasta(yyvsp[-2]); }
-#line 1741 "semantico.tab.c"
+#line 1749 "semantico.tab.c"
     break;
 
   case 58: /* lista_variables: lista_variables COMA Variable_usar  */
-#line 247 "semantico.y"
+#line 250 "semantico.y"
       { GC_LeerVariable(yyvsp[0]); }
-#line 1747 "semantico.tab.c"
+#line 1755 "semantico.tab.c"
     break;
 
   case 59: /* lista_variables: Variable_usar  */
-#line 249 "semantico.y"
+#line 252 "semantico.y"
       { GC_LeerVariable(yyvsp[0]); }
-#line 1753 "semantico.tab.c"
+#line 1761 "semantico.tab.c"
     break;
 
   case 62: /* elem_salida: expresion  */
-#line 259 "semantico.y"
+#line 262 "semantico.y"
       { GC_EscribirExpresion(yyvsp[0]); }
-#line 1759 "semantico.tab.c"
+#line 1767 "semantico.tab.c"
     break;
 
   case 63: /* elem_salida: CTE_CADENA  */
-#line 261 "semantico.y"
+#line 264 "semantico.y"
       { GC_EscribirCadena(yyvsp[0].cadena); }
-#line 1765 "semantico.tab.c"
+#line 1773 "semantico.tab.c"
     break;
 
   case 64: /* expresion: PAR_IZQ expresion PAR_DER  */
-#line 270 "semantico.y"
+#line 273 "semantico.y"
       { yyval = yyvsp[-1]; }
-#line 1771 "semantico.tab.c"
+#line 1779 "semantico.tab.c"
     break;
 
   case 65: /* expresion: OP_UNARIO expresion  */
-#line 272 "semantico.y"
+#line 275 "semantico.y"
       { yyval = GC_ExpresionUnaria(GS_ComprobarOpUnario(yyvsp[-1].atrib, yyvsp[0]), yyvsp[-1].cadena, yyvsp[0]); }
-#line 1777 "semantico.tab.c"
+#line 1785 "semantico.tab.c"
     break;
 
   case 66: /* expresion: OP_SUMRES expresion  */
-#line 274 "semantico.y"
+#line 277 "semantico.y"
       { yyval = GC_ExpresionUnaria(GS_ComprobarSignoUnario(yyvsp[0]), yyvsp[-1].cadena, yyvsp[0]); }
-#line 1783 "semantico.tab.c"
+#line 1791 "semantico.tab.c"
     break;
 
   case 67: /* expresion: expresion OP_OR expresion  */
-#line 276 "semantico.y"
+#line 279 "semantico.y"
       { yyval = GC_ExpresionBinaria(GS_ComprobarOpLogico(yyvsp[-2], yyvsp[0]), yyvsp[-2], yyvsp[-1].cadena, yyvsp[0]); }
-#line 1789 "semantico.tab.c"
+#line 1797 "semantico.tab.c"
     break;
 
   case 68: /* expresion: expresion OP_XOR expresion  */
-#line 278 "semantico.y"
+#line 281 "semantico.y"
       { yyval = GC_ExpresionBinaria(GS_ComprobarOpLogico(yyvsp[-2], yyvsp[0]), yyvsp[-2], yyvsp[-1].cadena, yyvsp[0]); }
-#line 1795 "semantico.tab.c"
+#line 1803 "semantico.tab.c"
     break;
 
   case 69: /* expresion: expresion OP_AND expresion  */
-#line 280 "semantico.y"
+#line 283 "semantico.y"
       { yyval = GC_ExpresionBinaria(GS_ComprobarOpLogico(yyvsp[-2], yyvsp[0]), yyvsp[-2], yyvsp[-1].cadena, yyvsp[0]); }
-#line 1801 "semantico.tab.c"
+#line 1809 "semantico.tab.c"
     break;
 
   case 70: /* expresion: expresion OP_IGUAL expresion  */
-#line 282 "semantico.y"
+#line 285 "semantico.y"
       { yyval = GC_ExpresionBinaria(GS_ComprobarOpIgualdad(yyvsp[-2], yyvsp[0]), yyvsp[-2], yyvsp[-1].cadena, yyvsp[0]); }
-#line 1807 "semantico.tab.c"
+#line 1815 "semantico.tab.c"
     break;
 
   case 71: /* expresion: expresion OP_REL expresion  */
-#line 284 "semantico.y"
+#line 287 "semantico.y"
       { yyval = GC_ExpresionBinaria(GS_ComprobarOpRelacional(yyvsp[-2], yyvsp[0]), yyvsp[-2], yyvsp[-1].cadena, yyvsp[0]); }
-#line 1813 "semantico.tab.c"
+#line 1821 "semantico.tab.c"
     break;
 
   case 72: /* expresion: expresion OP_SUMRES expresion  */
-#line 286 "semantico.y"
-      { yyval = GC_ExpresionBinaria(GS_ComprobarOpAritmetico(0, yyvsp[-2], yyvsp[0]), yyvsp[-2], yyvsp[-1].cadena, yyvsp[0]); }
-#line 1819 "semantico.tab.c"
+#line 289 "semantico.y"
+      { yyval = GC_ExpresionBinaria(GS_ComprobarOpAritmetico((yyvsp[-1].atrib == 0) ? 3 : 4, yyvsp[-2], yyvsp[0]), yyvsp[-2], yyvsp[-1].cadena, yyvsp[0]); }
+#line 1827 "semantico.tab.c"
     break;
 
   case 73: /* expresion: expresion OP_MULTDIV expresion  */
-#line 288 "semantico.y"
+#line 291 "semantico.y"
       { yyval = GC_ExpresionBinaria(GS_ComprobarOpAritmetico(yyvsp[-1].atrib, yyvsp[-2], yyvsp[0]), yyvsp[-2], yyvsp[-1].cadena, yyvsp[0]); }
-#line 1825 "semantico.tab.c"
+#line 1833 "semantico.tab.c"
     break;
 
   case 74: /* expresion: Variable_usar  */
-#line 290 "semantico.y"
+#line 293 "semantico.y"
       { yyval = yyvsp[0]; }
-#line 1831 "semantico.tab.c"
+#line 1839 "semantico.tab.c"
     break;
 
   case 75: /* expresion: constante  */
-#line 292 "semantico.y"
+#line 295 "semantico.y"
       { yyval = yyvsp[0]; }
-#line 1837 "semantico.tab.c"
+#line 1845 "semantico.tab.c"
     break;
 
   case 76: /* expresion: llamada_funcion  */
-#line 294 "semantico.y"
+#line 297 "semantico.y"
       { yyval = yyvsp[0]; }
-#line 1843 "semantico.tab.c"
+#line 1851 "semantico.tab.c"
     break;
 
   case 77: /* expresion: error  */
-#line 296 "semantico.y"
+#line 299 "semantico.y"
       { yyval = GS_CrearAtributo(DESCONOCIDO, 0, 0, 0); }
-#line 1849 "semantico.tab.c"
+#line 1857 "semantico.tab.c"
     break;
 
   case 78: /* Variable_usar: IDENT  */
-#line 301 "semantico.y"
+#line 304 "semantico.y"
       { yyval = GS_ObtenerVariable(yyvsp[0].cadena); }
-#line 1855 "semantico.tab.c"
+#line 1863 "semantico.tab.c"
     break;
 
   case 79: /* Variable_usar: IDENT CORCH_IZQ expresion CORCH_DER  */
-#line 303 "semantico.y"
+#line 306 "semantico.y"
       { yyval = GS_AccesoArray1D(yyvsp[-3].cadena, yyvsp[-1]); }
-#line 1861 "semantico.tab.c"
+#line 1869 "semantico.tab.c"
     break;
 
   case 80: /* Variable_usar: IDENT CORCH_IZQ expresion CORCH_DER CORCH_IZQ expresion CORCH_DER  */
-#line 305 "semantico.y"
+#line 308 "semantico.y"
       { yyval = GS_AccesoArray2D(yyvsp[-6].cadena, yyvsp[-4], yyvsp[-1]); }
-#line 1867 "semantico.tab.c"
+#line 1875 "semantico.tab.c"
     break;
 
   case 81: /* $@9: %empty  */
-#line 309 "semantico.y"
-                    { GS_InicioLlamada(yyvsp[-1].cadena); }
-#line 1873 "semantico.tab.c"
+#line 312 "semantico.y"
+                    { GS_InicioLlamada(yyvsp[-1].cadena); GC_InicioLlamada(); }
+#line 1881 "semantico.tab.c"
     break;
 
   case 82: /* llamada_funcion: IDENT PAR_IZQ $@9 lista_argumentos_opt PAR_DER  */
-#line 311 "semantico.y"
-      { yyval = GS_FinLlamada(); }
-#line 1879 "semantico.tab.c"
+#line 314 "semantico.y"
+      { yyval = GC_FinLlamada(GS_FinLlamada(), yyvsp[-4].cadena); }
+#line 1887 "semantico.tab.c"
     break;
 
   case 85: /* lista_argumentos: lista_argumentos COMA expresion  */
-#line 321 "semantico.y"
-      { GS_ComprobarSiguienteArg(yyvsp[0]); }
-#line 1885 "semantico.tab.c"
+#line 324 "semantico.y"
+      { GS_ComprobarSiguienteArg(yyvsp[0]);
+        GC_ArgumentoLlamada(yyvsp[0]); }
+#line 1894 "semantico.tab.c"
     break;
 
   case 86: /* lista_argumentos: expresion  */
-#line 323 "semantico.y"
-      { GS_ComprobarSiguienteArg(yyvsp[0]); }
-#line 1891 "semantico.tab.c"
+#line 327 "semantico.y"
+      { GS_ComprobarSiguienteArg(yyvsp[0]);
+        GC_ArgumentoLlamada(yyvsp[0]); }
+#line 1901 "semantico.tab.c"
     break;
 
   case 87: /* constante: CTE_ENTERA  */
-#line 332 "semantico.y"
+#line 337 "semantico.y"
       { yyval = GC_CrearConstante(ENTERO, yyvsp[0].cadena); }
-#line 1897 "semantico.tab.c"
+#line 1907 "semantico.tab.c"
     break;
 
   case 88: /* constante: CTE_REAL  */
-#line 334 "semantico.y"
+#line 339 "semantico.y"
       { yyval = GC_CrearConstante(FLOTANTE, yyvsp[0].cadena); }
-#line 1903 "semantico.tab.c"
+#line 1913 "semantico.tab.c"
     break;
 
   case 89: /* constante: CTE_BOOLEANA  */
-#line 336 "semantico.y"
+#line 341 "semantico.y"
       { yyval = GC_CrearConstante(BOOLEANO, yyvsp[0].cadena); }
-#line 1909 "semantico.tab.c"
+#line 1919 "semantico.tab.c"
     break;
 
   case 90: /* constante: CTE_CARACTER  */
-#line 338 "semantico.y"
+#line 343 "semantico.y"
       { yyval = GC_CrearConstante(CARACTER, yyvsp[0].cadena); }
-#line 1915 "semantico.tab.c"
+#line 1925 "semantico.tab.c"
     break;
 
   case 91: /* constante: constante_array  */
-#line 340 "semantico.y"
+#line 345 "semantico.y"
       { yyval = yyvsp[0]; }
-#line 1921 "semantico.tab.c"
+#line 1931 "semantico.tab.c"
     break;
 
   case 92: /* constante_array: LLAVE_IZQ fila_array LLAVE_DER  */
-#line 345 "semantico.y"
-      { yyval = yyvsp[-1]; }
-#line 1927 "semantico.tab.c"
+#line 350 "semantico.y"
+      { yyval = GC_ConstanteArray(yyvsp[-1]); }
+#line 1937 "semantico.tab.c"
     break;
 
   case 93: /* constante_array: LLAVE_IZQ lista_filas LLAVE_DER  */
-#line 347 "semantico.y"
-      { yyval = yyvsp[-1]; }
-#line 1933 "semantico.tab.c"
+#line 352 "semantico.y"
+      { yyval = GC_ConstanteArray(yyvsp[-1]); }
+#line 1943 "semantico.tab.c"
     break;
 
   case 94: /* fila_array: lista_expresiones  */
-#line 352 "semantico.y"
+#line 357 "semantico.y"
       { yyval = yyvsp[0]; }
-#line 1939 "semantico.tab.c"
+#line 1949 "semantico.tab.c"
     break;
 
   case 95: /* lista_expresiones: lista_expresiones COMA expresion  */
-#line 357 "semantico.y"
-      { yyval = GS_AnadirElemFilaArray(yyvsp[-2], yyvsp[0]); }
-#line 1945 "semantico.tab.c"
+#line 362 "semantico.y"
+      { yyval = GC_AnadirElemFila(GS_AnadirElemFilaArray(yyvsp[-2], yyvsp[0]), yyvsp[-2], yyvsp[0]); }
+#line 1955 "semantico.tab.c"
     break;
 
   case 96: /* lista_expresiones: expresion  */
-#line 359 "semantico.y"
-      { yyval = GS_IniciarFilaArray(yyvsp[0]); }
-#line 1951 "semantico.tab.c"
+#line 364 "semantico.y"
+      { yyval = GC_IniciarFila(GS_IniciarFilaArray(yyvsp[0]), yyvsp[0]); }
+#line 1961 "semantico.tab.c"
     break;
 
   case 97: /* lista_filas: fila_array PUNTO_COMA fila_array  */
-#line 364 "semantico.y"
-      { yyval = GS_CombinarFilasArray(yyvsp[-2], yyvsp[0], 1); }
-#line 1957 "semantico.tab.c"
+#line 369 "semantico.y"
+      { yyval = GC_CombinarFilas(GS_CombinarFilasArray(yyvsp[-2], yyvsp[0], 1), yyvsp[-2], yyvsp[0]); }
+#line 1967 "semantico.tab.c"
     break;
 
   case 98: /* lista_filas: lista_filas PUNTO_COMA fila_array  */
-#line 366 "semantico.y"
-      { yyval = GS_CombinarFilasArray(yyvsp[-2], yyvsp[0], 0); }
-#line 1963 "semantico.tab.c"
+#line 371 "semantico.y"
+      { yyval = GC_CombinarFilas(GS_CombinarFilasArray(yyvsp[-2], yyvsp[0], 0), yyvsp[-2], yyvsp[0]); }
+#line 1973 "semantico.tab.c"
     break;
 
 
-#line 1967 "semantico.tab.c"
+#line 1977 "semantico.tab.c"
 
       default: break;
     }
@@ -2187,7 +2197,7 @@ yyreturnlab:
   return yyresult;
 }
 
-#line 369 "semantico.y"
+#line 374 "semantico.y"
 
 
 #include "lex.yy.c"

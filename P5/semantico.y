@@ -95,7 +95,8 @@ Declar_de_subprogs
 
 Declar_subprog
     : Cabecera_subprog bloque
-      { GS_FinSubprograma(); }
+      { GS_FinSubprograma();
+        GC_FinSubprograma(); }
     ;
 
 /* ==================================================================== */
@@ -147,7 +148,8 @@ Variable_declar
 Cabecera_subprog
     : Tipo_dato IDENT PAR_IZQ { GS_InicioSubprograma($2.cadena, $1.tipo); }
       Lista_parametros_opt PAR_DER
-      { GS_FinCabeceraSubprograma(); }
+      { GS_FinCabeceraSubprograma();
+        GC_InicioSubprograma($2.cadena, $1.tipo); }
     ;
 
 Lista_parametros_opt
@@ -186,6 +188,7 @@ Sentencia
     | sentencia_devolver
     | sentencia_hacer_hasta
     | llamada_funcion PUNTO_COMA
+      { GC_SentenciaLlamada($1); }
     | error
     ;
 
@@ -283,7 +286,7 @@ expresion
     | expresion OP_REL expresion
       { $$ = GC_ExpresionBinaria(GS_ComprobarOpRelacional($1, $3), $1, $2.cadena, $3); }
     | expresion OP_SUMRES expresion
-      { $$ = GC_ExpresionBinaria(GS_ComprobarOpAritmetico(0, $1, $3), $1, $2.cadena, $3); }
+      { $$ = GC_ExpresionBinaria(GS_ComprobarOpAritmetico(($2.atrib == 0) ? 3 : 4, $1, $3), $1, $2.cadena, $3); }
     | expresion OP_MULTDIV expresion
       { $$ = GC_ExpresionBinaria(GS_ComprobarOpAritmetico($2.atrib, $1, $3), $1, $2.cadena, $3); }
     | Variable_usar
@@ -306,9 +309,9 @@ Variable_usar
     ;
 
 llamada_funcion
-    : IDENT PAR_IZQ { GS_InicioLlamada($1.cadena); }
+    : IDENT PAR_IZQ { GS_InicioLlamada($1.cadena); GC_InicioLlamada(); }
       lista_argumentos_opt PAR_DER
-      { $$ = GS_FinLlamada(); }
+      { $$ = GC_FinLlamada(GS_FinLlamada(), $1.cadena); }
     ;
 
 lista_argumentos_opt
@@ -318,9 +321,11 @@ lista_argumentos_opt
 
 lista_argumentos
     : lista_argumentos COMA expresion
-      { GS_ComprobarSiguienteArg($3); }
+      { GS_ComprobarSiguienteArg($3);
+        GC_ArgumentoLlamada($3); }
     | expresion
-      { GS_ComprobarSiguienteArg($1); }
+      { GS_ComprobarSiguienteArg($1);
+        GC_ArgumentoLlamada($1); }
     ;
 
 /* ==================================================================== */
@@ -342,9 +347,9 @@ constante
 
 constante_array
     : LLAVE_IZQ fila_array LLAVE_DER
-      { $$ = $2; }
+      { $$ = GC_ConstanteArray($2); }
     | LLAVE_IZQ lista_filas LLAVE_DER
-      { $$ = $2; }
+      { $$ = GC_ConstanteArray($2); }
     ;
 
 fila_array
@@ -354,16 +359,16 @@ fila_array
 
 lista_expresiones
     : lista_expresiones COMA expresion
-      { $$ = GS_AnadirElemFilaArray($1, $3); }
+      { $$ = GC_AnadirElemFila(GS_AnadirElemFilaArray($1, $3), $1, $3); }
     | expresion
-      { $$ = GS_IniciarFilaArray($1); }
+      { $$ = GC_IniciarFila(GS_IniciarFilaArray($1), $1); }
     ;
 
 lista_filas
     : fila_array PUNTO_COMA fila_array
-      { $$ = GS_CombinarFilasArray($1, $3, 1); }
+      { $$ = GC_CombinarFilas(GS_CombinarFilasArray($1, $3, 1), $1, $3); }
     | lista_filas PUNTO_COMA fila_array
-      { $$ = GS_CombinarFilasArray($1, $3, 0); }
+      { $$ = GC_CombinarFilas(GS_CombinarFilasArray($1, $3, 0), $1, $3); }
     ;
 
 %%
