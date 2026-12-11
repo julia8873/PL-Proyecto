@@ -1,0 +1,97 @@
+// Prueba de generación de código para SUBPROGRAMAS (optativa 1 de la P5)
+// Funciones anidadas a tres niveles y en paralelo: { A { B { C } } D { E } },
+// recursividad, paso por valor (también de arrays) y llamada como sentencia.
+
+entero principal()
+{
+    inicio_variables
+        entero n;
+        real r;
+        entero v[4];
+    fin_variables
+
+    entero factorial(entero k)
+    {
+        si (k <= 1)
+            devolver 1;
+        devolver k * factorial(k - 1);
+    }
+
+    entero hipotenusa2(entero a, entero b)              // A
+    {
+        inicio_variables
+            entero llamadas, s;
+        fin_variables
+
+        entero cuadrado(entero x)                       // B (dentro de A)
+        {
+            entero producto(entero p, entero q)         // C (dentro de B)
+            {
+                llamadas = llamadas + 1;                // usa una variable de A
+                devolver p * q;
+            }
+
+            devolver producto(x, x);
+        }
+
+        llamadas = 0;
+        s = cuadrado(a) + cuadrado(b);
+        escribir "  [producto() llamado ", llamadas, " veces]\n";
+        devolver s;
+    }
+
+    entero maximo(entero w[4])                          // D
+    {
+        inicio_variables
+            entero i, m;
+        fin_variables
+
+        entero mayor(entero p, entero q)                // E (dentro de D)
+        {
+            inicio_variables
+                entero res;
+            fin_variables
+
+            si (p > q)
+                res = p;
+            sino
+                res = q;
+            devolver res;
+        }
+
+        m = w[0];
+        i = 1;
+        mientras (i < 4) {
+            m = mayor(m, w[i]);
+            ++i;
+        }
+        w[0] = 0;                                       // paso por valor: v no cambia
+        devolver m;
+    }
+
+    real area(real radio)
+    {
+        devolver 3.14 * radio * radio;
+    }
+
+    entero mostrar(entero x)
+    {
+        escribir "mostrar: ", x, "\n";
+        devolver 0;
+    }
+
+    escribir "introduce n: ";
+    leer n;
+    escribir "factorial(", n, ") = ", factorial(n), "\n";
+    escribir "3^2 + 4^2 = ", hipotenusa2(3, 4), "\n";
+
+    v = {7, 42, 3, 19};
+    escribir "maximo de ", v, " = ", maximo(v), "\n";
+    escribir "v[0] tras la llamada = ", v[0], "\n";
+
+    r = area(2.0);
+    escribir "area(2.0) = ", r, "\n";
+
+    mostrar(factorial(3) + 1);
+    devolver 0;
+}

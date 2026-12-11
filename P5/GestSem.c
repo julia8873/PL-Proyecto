@@ -502,13 +502,34 @@ atributos GS_FinLlamada(void) {
 *** GENERACIÓN DE CÓDIGO INTERMEDIO - Práctica 5
 ****************************************************************************** */
 
-FILE *fSalida = NULL;                  // Fichero donde se emite el código.
+FILE *fSalida = NULL;                  // Fichero donde se emite AHORA (principal o dec_fun.c).
 static FILE *fPrincipal = NULL;        // Fichero de salida principal (salida.c).
+static FILE *fFunciones = NULL;        // dec_fun.c: traducción de los subprogramas (sec. 5.10).
 static unsigned int contTemporales = 0;
 static unsigned int contEtiquetas = 0;
 static int nivelBloque = 0;
+static int profSubprog = 0;            // Nº de subprogramas cuya traducción está abierta.
+static char *copiaParams = NULL;       // Copia de parámetros array pendiente de emitir tras '{'.
 
 #define SEP_ELEM "\x01"                // Separador interno de elementos en agregados de array.
+
+/* Estado guardado al entrar en un subprograma, para restaurarlo al salir. */
+typedef struct {
+    FILE *fichero;
+    int nivel;
+} estadoSubprogGC;
+
+static estadoSubprogGC pilaEstadoGC[MAX_PILA_SUBPROG];
+static int topeEstadoGC = 0;
+
+/* Argumentos acumulados de cada llamada en curso (pila: llamadas anidadas f(g(x))). */
+typedef struct {
+    char *codigo;
+    char *args;
+} argsLlamadaGC;
+
+static argsLlamadaGC pilaArgsGC[MAX_PILA_LLAMADAS];
+static int topeArgsGC = 0;
 
 static void GC_EmitirIndent(int nivel) {
     if (fSalida == NULL) return;
@@ -675,7 +696,7 @@ static void GC_EscribirDecDat(FILE *f) {
 }
 
 /* ------------------------------------------------------------------------------
-   Apertura/cierre: salida principal + dec_dat.c en el mismo directorio
+   Apertura/cierre: salida principal + dec_fun.c + dec_dat.c en el mismo directorio
    ------------------------------------------------------------------------------ */
 
 void GC_AbrirSalida(const char *nombreFichero) {
@@ -686,10 +707,19 @@ void GC_AbrirSalida(const char *nombreFichero) {
     }
     fSalida = fPrincipal;
 
-    /* Directorio del fichero de salida: allí se crea dec_dat.c */
+    /* Directorio del fichero de salida: allí se crean dec_fun.c y dec_dat.c */
     const char *barra = strrchr(nombreFichero, '/');
     char *dir = (barra != NULL) ? GC_Formato("%.*s", (int)(barra - nombreFichero + 1), nombreFichero)
                                 : strdup("");
+
+    char *rutaFun = GC_Formato("%sdec_fun.c", dir);
+    fFunciones = fopen(rutaFun, "w");
+    if (fFunciones == NULL) {
+        fprintf(stderr, "Error: no se puede crear '%s'\n", rutaFun);
+        exit(EXIT_FAILURE);
+    }
+    fputs("/* dec_fun.c - Generado por el compilador BABAD: traducción de los subprogramas */\n\n",
+          fFunciones);
 
     char *rutaDat = GC_Formato("%sdec_dat.c", dir);
     FILE *fDat = fopen(rutaDat, "w");
@@ -701,6 +731,7 @@ void GC_AbrirSalida(const char *nombreFichero) {
     fclose(fDat);
 
     free(dir);
+    free(rutaFun);
     free(rutaDat);
 }
 
@@ -708,6 +739,10 @@ void GC_CerrarSalida(void) {
     if (fPrincipal != NULL) {
         fclose(fPrincipal);
         fPrincipal = NULL;
+    }
+    if (fFunciones != NULL) {
+        fclose(fFunciones);
+        fFunciones = NULL;
     }
     fSalida = NULL;
 }
@@ -797,6 +832,7 @@ static void GC_EmitirSentencia(const char *codigo, const char *linea) {
 
 void GC_InicioPrograma(void) {
     nivelBloque = 0;
+    profSubprog = 0;
     GC_Emitir("#include <stdio.h>\n");
     GC_Emitir("#include <stdlib.h>\n");
     GC_Emitir("#include <string.h>\n");
@@ -806,14 +842,23 @@ void GC_InicioPrograma(void) {
 void GC_InicioBloque(void) {
     nivelBloque++;
     /* El bloque de 'principal' no se abre aquí: su '{' es el de main(). */
-    if (nivelBloque > 1) {
+    if (nivelBloque > 1 || profSubprog > 0) {
         GC_EmitirIndent(nivelBloque - 1);
         GC_Emitir("{\n");
+    }
+    /* Cuerpo de un subprograma: copia local de los parámetros array (paso por valor). */
+    if (copiaParams != NULL) {
+        GC_EmitirLineasIndentadas(copiaParams, nivelBloque);
+        free(copiaParams);
+        copiaParams = NULL;
     }
 }
 
 void GC_InicioCuerpoBloque(void) {
-    if (nivelBloque == 1) {
+    if (nivelBloque == 1 && profSubprog == 0) {
+        /* Las variables de principal ya están declaradas como globales: los
+           subprogramas (dec_fun.c) se incluyen después para poder usarlas. */
+        GC_Emitir("\n#include \"dec_fun.c\"\n");
         GC_Emitir("\nint main(int argc, char *argv[]) {\n");
     }
 }
@@ -830,7 +875,7 @@ void GC_DeclararVariable(const char *nombre, dtipo tipo, unsigned int tipoEstr,
                          unsigned int tamDim1, unsigned int tamDim2) {
     if (nombre == NULL || fSalida == NULL) return;
 
-    if (nivelBloque > 1) {
+    if (nivelBloque > 1 || profSubprog > 0) {
         GC_EmitirIndent(nivelBloque);
     }
 
@@ -1066,6 +1111,132 @@ void GC_Devolver(atributos expr) {
 
     char *linea = GC_Formato("return %s;\n", GC_Nombre(expr));
     GC_EmitirSentencia(expr.codigo, linea);
+    free(linea);
+}
+
+/* ------------------------------------------------------------------------------
+   Subprogramas (sec. 5.10): se traducen en dec_fun.c. Los subprogramas anidados
+   se emiten dentro del subprograma que los contiene (funciones anidadas de GCC).
+   ------------------------------------------------------------------------------ */
+
+void GC_InicioSubprograma(const char *nombre, dtipo tipoRetorno) {
+    if (topeEstadoGC < MAX_PILA_SUBPROG) {
+        pilaEstadoGC[topeEstadoGC].fichero = fSalida;
+        pilaEstadoGC[topeEstadoGC].nivel = nivelBloque;
+        topeEstadoGC++;
+    }
+
+    /* Subprograma declarado en el bloque de principal: se cambia a dec_fun.c.
+       Si está dentro de otro bloque, se queda donde está (anidado). */
+    if (profSubprog == 0 && nivelBloque == 1) {
+        fSalida = fFunciones;
+        nivelBloque = 0;
+    }
+    profSubprog++;
+
+    /* Cabecera C a partir de los parámetros formales guardados en la TS */
+    char *params = strdup("");
+    char *copia = strdup("");
+    unsigned int n = TS[actualSubprog].nParam;
+    for (unsigned int i = 1; i <= n && actualSubprog + i < TOPE; i++) {
+        entradaTS *p = &TS[actualSubprog + i];
+        if (p->entrada != PARAMETRO_FORMAL) break;
+
+        const char *T = GC_TipoC(p->tipoDato);
+        char *uno;
+        if (p->tipoEstr == 0) {
+            uno = GC_Formato("%s%s %s", (i > 1) ? ", " : "", T, p->nombre);
+        } else {
+            /* Paso por valor de un array: se recibe como _p_x y se copia en x */
+            atributos forma = GS_CrearAtributo(p->tipoDato, p->tipoEstr, p->tamDim1, p->tamDim2);
+            char *pnom = GC_Formato("_p_%s", p->nombre);
+            char *declParam = GC_DeclArray(pnom, forma);   /* "int _p_x[5];\n" */
+            declParam[strlen(declParam) - 2] = '\0';        /* quita ";\n" */
+            uno = GC_Formato("%s%s", (i > 1) ? ", " : "", declParam);
+
+            char *declLocal = GC_DeclArray(p->nombre, forma);
+            char *cp = GC_Formato("%smemcpy(%s, %s, sizeof(%s));\n", declLocal,
+                                  p->nombre, pnom, p->nombre);
+            char *aux = GC_Concatenar(copia, cp);
+            free(copia);
+            copia = aux;
+            free(cp);
+            free(declLocal);
+            free(declParam);
+            free(pnom);
+        }
+        char *aux = GC_Concatenar(params, uno);
+        free(params);
+        params = aux;
+        free(uno);
+    }
+
+    if (fSalida != NULL) {
+        GC_EmitirIndent(nivelBloque);
+        fprintf(fSalida, "%s %s(%s)\n", GC_TipoC(tipoRetorno), nombre, params);
+    }
+
+    free(params);
+    free(copiaParams);
+    copiaParams = (copia[0] != '\0') ? copia : NULL;
+    if (copiaParams == NULL) free(copia);
+}
+
+void GC_FinSubprograma(void) {
+    if (topeEstadoGC > 0) {
+        topeEstadoGC--;
+        if (fSalida != NULL) GC_Emitir("\n");
+        fSalida = pilaEstadoGC[topeEstadoGC].fichero;
+        nivelBloque = pilaEstadoGC[topeEstadoGC].nivel;
+    }
+    if (profSubprog > 0) profSubprog--;
+}
+
+void GC_InicioLlamada(void) {
+    if (topeArgsGC < MAX_PILA_LLAMADAS) {
+        pilaArgsGC[topeArgsGC].codigo = strdup("");
+        pilaArgsGC[topeArgsGC].args = strdup("");
+    }
+    topeArgsGC++;
+}
+
+void GC_ArgumentoLlamada(atributos arg) {
+    if (topeArgsGC <= 0 || topeArgsGC > MAX_PILA_LLAMADAS) return;
+    argsLlamadaGC *l = &pilaArgsGC[topeArgsGC - 1];
+
+    char *cod = GC_Concatenar(l->codigo, arg.codigo);
+    char *args = GC_Formato("%s%s%s", l->args, (l->args[0] != '\0') ? ", " : "", GC_Nombre(arg));
+    free(l->codigo);
+    free(l->args);
+    l->codigo = cod;
+    l->args = args;
+}
+
+/* f(a, b) -> "<código de a y b> T tempN; tempN = f(a, b);" */
+atributos GC_FinLlamada(atributos res, const char *nombre) {
+    if (topeArgsGC <= 0) return res;
+    topeArgsGC--;
+    if (topeArgsGC >= MAX_PILA_LLAMADAS) return res;
+    argsLlamadaGC l = pilaArgsGC[topeArgsGC];
+
+    if (res.tipo != DESCONOCIDO) {
+        char *tmp = temporal();
+        char *sent = GC_Formato("%s %s;\n%s = %s(%s);\n", GC_TipoC(res.tipo), tmp, tmp,
+                                nombre, l.args);
+        res.codigo = GC_Concatenar(l.codigo, sent);
+        res.nombre = tmp;
+        free(sent);
+    }
+    free(l.codigo);
+    free(l.args);
+    return res;
+}
+
+/* Llamada usada como sentencia: f(x); */
+void GC_SentenciaLlamada(atributos llamada) {
+    if (fSalida == NULL || llamada.tipo == DESCONOCIDO || llamada.codigo == NULL) return;
+    char *linea = GC_Formato("(void)%s;\n", GC_Nombre(llamada));   /* valor descartado */
+    GC_EmitirSentencia(llamada.codigo, linea);
     free(linea);
 }
 

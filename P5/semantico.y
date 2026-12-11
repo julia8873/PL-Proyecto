@@ -95,7 +95,8 @@ Declar_de_subprogs
 
 Declar_subprog
     : Cabecera_subprog bloque
-      { GS_FinSubprograma(); }
+      { GS_FinSubprograma();
+        GC_FinSubprograma(); }
     ;
 
 /* ==================================================================== */
@@ -147,7 +148,8 @@ Variable_declar
 Cabecera_subprog
     : Tipo_dato IDENT PAR_IZQ { GS_InicioSubprograma($2.cadena, $1.tipo); }
       Lista_parametros_opt PAR_DER
-      { GS_FinCabeceraSubprograma(); }
+      { GS_FinCabeceraSubprograma();
+        GC_InicioSubprograma($2.cadena, $1.tipo); }
     ;
 
 Lista_parametros_opt
@@ -186,6 +188,7 @@ Sentencia
     | sentencia_devolver
     | sentencia_hacer_hasta
     | llamada_funcion PUNTO_COMA
+      { GC_SentenciaLlamada($1); }
     | error
     ;
 
@@ -306,9 +309,9 @@ Variable_usar
     ;
 
 llamada_funcion
-    : IDENT PAR_IZQ { GS_InicioLlamada($1.cadena); }
+    : IDENT PAR_IZQ { GS_InicioLlamada($1.cadena); GC_InicioLlamada(); }
       lista_argumentos_opt PAR_DER
-      { $$ = GS_FinLlamada(); }
+      { $$ = GC_FinLlamada(GS_FinLlamada(), $1.cadena); }
     ;
 
 lista_argumentos_opt
@@ -318,9 +321,11 @@ lista_argumentos_opt
 
 lista_argumentos
     : lista_argumentos COMA expresion
-      { GS_ComprobarSiguienteArg($3); }
+      { GS_ComprobarSiguienteArg($3);
+        GC_ArgumentoLlamada($3); }
     | expresion
-      { GS_ComprobarSiguienteArg($1); }
+      { GS_ComprobarSiguienteArg($1);
+        GC_ArgumentoLlamada($1); }
     ;
 
 /* ==================================================================== */
